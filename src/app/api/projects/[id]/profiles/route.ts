@@ -17,7 +17,7 @@ function projectExists(projectId: string) {
 
 function names(value: unknown) {
 	if (!Array.isArray(value)) return undefined
-	const list = [...new Set(value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean))].slice(0, 60)
+	const list = [...new Set(value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean))].slice(0, 500)
 	return list.length ? list : undefined
 }
 
@@ -82,15 +82,21 @@ export async function POST(request: NextRequest, context: Context) {
 			if (body.allowExternalTransfer !== true && !autoSettings(id).allowExternalTransfer) {
 				return NextResponse.json({ error: '生成性格与风貌需要把已核对的记事原文发送到百炼，请先明确确认资料外发。' }, { status: 400 })
 			}
-			const generation = await generatePersonProfiles(id, names(body.names))
-			const saved = saveModelProfiles(id, generation.generated)
+			const saved = { written: 0, skipped: [] as string[] }
+			// 逐批落库：后面的批次失败时，已完成批次的待核稿不会丢。
+			const generation = await generatePersonProfiles(id, names(body.names), (drafts) => {
+				const result = saveModelProfiles(id, drafts)
+				saved.written += result.written
+				saved.skipped.push(...result.skipped)
+			})
 			return NextResponse.json({
 				...reply(),
 				generated: generation.generated,
 				missing: generation.missing,
+				failures: generation.failures,
 				saved,
 				usage: generation.usage,
-				requestId: generation.requestId,
+				requestIds: generation.requestIds,
 				estimate: generation.estimate,
 			})
 		}

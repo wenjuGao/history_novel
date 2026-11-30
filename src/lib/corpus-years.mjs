@@ -2,8 +2,6 @@
 // 或「顯王元年〈癸丑，西元前三六八年〉」），标题之下的每一行是一条可定年的记事。
 // 本模块只做纯文本解析与聚合，不碰数据库、不调模型，结果一律标 needs_review 待人工核对。
 
-export const YEAR_ANCHORED_BOOKS = ['zizhitongjian']
-
 const STEMS = '甲乙丙丁戊己庚辛壬癸'
 const BRANCHES = '子丑寅卯辰巳午未申酉戌亥'
 const DIGITS = { '〇': 0, '○': 0, '零': 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
@@ -179,6 +177,26 @@ export function clipText(text, limit = 150) {
 	return cut > 24 ? head.slice(0, cut + 1) : head
 }
 
+// 句读段 → 可定年记事：剥掉季节/月份/干支日标签，认人名与死亡标记。
+// 通鉴按年编排、正史本纪按年号编排，两套解析器都要做同样的标注，因此抽成这一个函数。
+export function annotateLine(body, nameIndex) {
+	if (body.length < 6) return null
+	const names = matchNames(body, nameIndex)
+	if (!names.length) return null
+	const deaths = new Map()
+	for (const name of names) {
+		let from = 0
+		for (;;) {
+			const at = body.indexOf(name, from)
+			if (at < 0) break
+			const marker = deathMarkerAt(body, at + name.length)
+			if (marker) deaths.set(name, marker)
+			from = at + name.length
+		}
+	}
+	return { names, deaths: [...deaths.entries()].map(([name, marker]) => ({ name, marker: marker.marker })) }
+}
+
 // 卷内解析：先记下所有年纪标题的位置，再按相邻标题是否连年决定该段记事的年份精度。
 export function indexVolume(text, nameIndex, { carryYear = null, carryLabel = '' } = {}) {
 	const lines = text.split('\n')
@@ -207,20 +225,8 @@ export function indexVolume(text, nameIndex, { carryYear = null, carryLabel = ''
 		const line = lines[i].trim()
 		if (!line || isEntryNoise(line)) continue
 		const { period, body } = splitPeriod(line)
-		if (body.length < 6) continue
-		const names = matchNames(body, nameIndex)
-		if (!names.length) continue
-		const deaths = new Map()
-		for (const name of names) {
-			let from = 0
-			for (;;) {
-				const at = body.indexOf(name, from)
-				if (at < 0) break
-				const marker = deathMarkerAt(body, at + name.length)
-				if (marker) deaths.set(name, marker)
-				from = at + name.length
-			}
-		}
+		const annotated = annotateLine(body, nameIndex)
+		if (!annotated) continue
 		entries.push({
 			line: i,
 			year: current.year,
@@ -228,8 +234,8 @@ export function indexVolume(text, nameIndex, { carryYear = null, carryLabel = ''
 			yearPrecision: current.approx ? 'approx' : 'exact',
 			period,
 			text: clipText(body),
-			names,
-			deaths: [...deaths.entries()].map(([name, marker]) => ({ name, marker: marker.marker })),
+			names: annotated.names,
+			deaths: annotated.deaths,
 		})
 	}
 	const lastAnchor = anchors[anchors.length - 1]

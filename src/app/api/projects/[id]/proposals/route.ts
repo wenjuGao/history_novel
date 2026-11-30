@@ -3,7 +3,8 @@ import { getBailianConfiguration } from '@/lib/bailian'
 import { billingMode } from '@/lib/bailian-endpoint.mjs'
 import { db } from '@/lib/db'
 import { proposalInputHash } from '@/lib/proposal-binding'
-import { buildGenerationContext, outlineEvidence } from '@/lib/plot-events'
+import { adoptedEvidenceEvents, buildGenerationContext, outlineEvidence, proposalBrief, proposalWindow, saveProposalWindow } from '@/lib/plot-events'
+import { projectStatus } from '@/lib/projects'
 import {
 	ProposalError,
 	clearSelectedProposal,
@@ -50,6 +51,27 @@ function readDraft(value: unknown): ProposalDraft | null {
 	return { title, viewpoint, mainLine, synopsis, conflicts, fiction, evidence }
 }
 
+/**
+ * 本段设定（REQ-067）的请求字段：只在请求里出现这些键时才落库。
+ * 年份键缺席即不动已保存的区间，显式传 null 才是清除；touchesWindow 用来判断是否动了区间。
+ */
+function windowFields(body: Record<string, unknown>) {
+	if (body.startYear === undefined && body.endYear === undefined && body.brief === undefined) return null
+	const year = (value: unknown) => {
+		if (value === undefined) return undefined
+		if (value === null || value === '') return null
+		const parsed = Number(value)
+		if (!Number.isInteger(parsed) || parsed === 0 || Math.abs(parsed) > 10000) throw new Error('本段年份需为非零整数年份。')
+		return parsed
+	}
+	return {
+		startYear: year(body.startYear),
+		endYear: year(body.endYear),
+		brief: typeof body.brief === 'string' ? body.brief : undefined,
+		touchesWindow: body.startYear !== undefined || body.endYear !== undefined,
+	}
+}
+
 export async function GET(request: NextRequest, context: Context) {
 	if (!isLoopbackRequest(request)) return NextResponse.json({ error: '仅允许本机访问。' }, { status: 403 })
 	const { id } = await context.params
@@ -61,11 +83,24 @@ export async function GET(request: NextRequest, context: Context) {
 	const proposals = listProposals(id)
 	const reference = activeReferenceSpec(id)
 	const userPrompt = generation ? JSON.stringify(proposalPayload(id, generation)) : ''
+	// 已采用事件的最早/最晚年份给界面的「取全段」按钮用；区间之外的条数也回显，免得作者以为事件丢了。
+	const usable = adoptedEvidenceEvents(id)
+	const bounds = usable.length
+		? {
+				startYear: Math.min(...usable.map((event) => event.start)),
+				endYear: Math.max(...usable.map((event) => event.end)),
+			}
+		: null
 	return NextResponse.json(
 		{
 			blocked: proposalsBlockedReason(id),
 			inputHash: proposalInputHash(id),
-			evidence: outlineEvidence(id).map((item) => ({ id: item.id, title: item.event.title })),
+			evidence: outlineEvidence(id).map((item) => ({ id: item.id, title: item.event.title, start: item.event.start, end: item.event.end })),
+			window: proposalWindow(id),
+			brief: proposalBrief(id),
+			bounds,
+			totalEvents: usable.length,
+			completed: projectStatus(id) === 'completed',
 			proposals,
 			selected: proposals.find((proposal) => proposal.status === 'selected') ?? null,
 			history: proposals.map((proposal) => ({ slot: proposal.slot, revisions: proposalHistory(id, proposal.slot) })),
@@ -116,6 +151,29 @@ export async function POST(request: NextRequest, context: Context) {
 
 	const blocked = proposalsBlockedReason(id)
 	if (blocked) return NextResponse.json({ error: blocked }, { status: 409 })
+
+	// 本段设定先落库再生成：提案与哈希都按已保存的区间与录入拼装，一次请求内不会出现两套口径。
+	try {
+		const input = windowFields(body)
+		if (input) {
+			if (input.touchesWindow && projectStatus(id) === 'completed') {
+				return NextResponse.json({ error: '作品已标记完结，本段起止已锁定；需要分段请先撤回为连载中。' }, { status: 409 })
+			}
+			saveProposalWindow(id, input)
+		}
+	} catch (error) {
+		const message = error instanceof Error ? error.message : '本段设定保存失败。'
+		return NextResponse.json({ error: message }, { status: 400 })
+	}
+	if (action === 'window') {
+		return NextResponse.json({
+			window: proposalWindow(id),
+			brief: proposalBrief(id),
+			evidence: outlineEvidence(id).map((item) => ({ id: item.id, title: item.event.title, start: item.event.start, end: item.event.end })),
+			inputHash: proposalInputHash(id),
+			proposals: listProposals(id),
+		})
+	}
 
 	const configuration = getBailianConfiguration()
 	const mode = billingMode(configuration?.baseURL ?? process.env.BAILIAN_BASE_URL)

@@ -1,8 +1,9 @@
 import 'server-only'
 
 import { db } from '@/lib/db'
-import { astronomicalToHistorical } from '@/lib/history-time'
+import { astronomicalToHistorical, historicalToAstronomical, overlaps } from '@/lib/history-time'
 import { activeReferenceSpec } from '@/lib/reference-spec'
+import { toSimplified } from './text-simplified.mjs'
 import type { GenerationContext } from '@/lib/story-plan'
 
 export type RevealCue = { kind: string; word: string; span: string }
@@ -46,6 +47,9 @@ type EventRow = {
 	end_year: number
 	reveal?: string
 	reveal_cues?: string
+	/** 该事件所取自的本机记事原文与白话译文，只在按 source_key 连上史料时存在。 */
+	source_text?: string | null
+	source_modern?: string | null
 }
 
 const maxEvidence = 60
@@ -83,13 +87,17 @@ function participantRows(eventIds: string[]) {
 }
 
 function toEvent(row: EventRow, participants: Array<{ id: string; name: string; participation: string }>): PlotEvent {
+	const modern = toSimplified(row.source_modern ?? '')
+	// 简介仍是这条史料原文的照抄时才换成白话译文；作者改写过的简介一个字都不动。
+	const verbatim = Boolean(modern) && row.summary === (row.source_text ?? '')
 	return {
 		id: row.id,
 		sourceKey: row.source_key,
-		title: row.title,
-		summary: row.summary,
-		reveal: row.reveal ?? '',
-		cues: parseCues(row.reveal_cues),
+		// 史料人名与线索按繁体入库，展示统一转简体。
+		title: toSimplified(row.title),
+		summary: verbatim ? modern : toSimplified(row.summary),
+		reveal: toSimplified(row.reveal ?? ''),
+		cues: parseCues(row.reveal_cues).map((cue) => ({ kind: cue.kind, word: toSimplified(cue.word), span: toSimplified(cue.span) })),
 		kind: row.kind === 'fiction' ? 'fiction' : 'historical',
 		status: (row.status as PlotEvent['status']) ?? 'candidate',
 		origin: (row.origin as PlotEvent['origin']) ?? 'manual',
@@ -100,7 +108,7 @@ function toEvent(row: EventRow, participants: Array<{ id: string; name: string; 
 		region: row.region,
 		start: astronomicalToHistorical(row.start_year),
 		end: astronomicalToHistorical(row.end_year),
-		participants,
+		participants: participants.map((person) => ({ ...person, name: toSimplified(person.name) })),
 	}
 }
 
@@ -108,8 +116,10 @@ export function storedEvents(projectId: string): PlotEvent[] {
 	const rows = db
 		.prepare(
 			`SELECT e.id, e.source_key, e.title, e.summary, e.kind, e.status, e.origin, e.needs_review, e.document_id,
-				d.title AS document_title, e.evidence, e.region, e.start_year, e.end_year, e.reveal, e.reveal_cues
+				d.title AS document_title, e.evidence, e.region, e.start_year, e.end_year, e.reveal, e.reveal_cues,
+				ce.text AS source_text, ce.text_modern AS source_modern
 			 FROM plot_events e LEFT JOIN documents d ON d.id = e.document_id
+			 LEFT JOIN corpus_entry ce ON e.source_key LIKE 'corpus:%' AND ce.entry_key = SUBSTR(e.source_key, 8)
 			 WHERE e.project_id = ? ORDER BY e.start_year, e.created_at`,
 		)
 		.all(projectId) as EventRow[]
@@ -238,11 +248,81 @@ function spreadToLimit(events: PlotEvent[], limit: number): PlotEvent[] {
 	return [...taken].sort((left, right) => left - right).map((index) => events[index]!)
 }
 
+/** 作者为「本段」录入的方向文本上限；与提案字段同量级，够写清一段故事的走向。 */
+export const proposalBriefCap = 2000
+
+export type ProposalWindow = { startYear: number; endYear: number }
+
+/**
+ * 本段区间（REQ-067）：提案与后续章纲、正文只依据落在这段内的已采用事件。
+ * 库里存天文纪年，读出换成历史纪年，和 projectScope 同一口径；未设区间即全量事件。
+ * 已完结作品沿用已保存的区间，只是不再允许改动——切换状态不会让已选定提案凭空过期。
+ */
+export function proposalWindow(projectId: string): ProposalWindow | null {
+	const row = db.prepare('SELECT start_year, end_year FROM proposal_window WHERE project_id = ?').get(projectId) as
+		| { start_year: number | null; end_year: number | null }
+		| undefined
+	if (!row || row.start_year === null || row.end_year === null) return null
+	return { startYear: astronomicalToHistorical(row.start_year), endYear: astronomicalToHistorical(row.end_year) }
+}
+
+/** 生成本段提案时作者录入的方向；未录入为空串。 */
+export function proposalBrief(projectId: string): string {
+	const row = db.prepare('SELECT brief FROM proposal_window WHERE project_id = ?').get(projectId) as { brief: string | null } | undefined
+	return (row?.brief ?? '').trim()
+}
+
+/**
+ * 保存本段设定：起止同时显式传 null 即恢复「全部已采用事件」；两个年份键都缺席则沿用已保存区间
+ * （只改录入内容时不会把作者的区间清掉）。录入键缺席保留原录入。
+ * 校验历史纪年非零、起不晚于止，且与第 01 步范围有交集；区间之外没有可用事件时拒绝保存。
+ */
+export function saveProposalWindow(
+	projectId: string,
+	input: { startYear?: number | null; endYear?: number | null; brief?: string | null },
+): { window: ProposalWindow | null; brief: string; events: number } {
+	const hasStart = input.startYear !== null && input.startYear !== undefined
+	const hasEnd = input.endYear !== null && input.endYear !== undefined
+	if (hasStart !== hasEnd) throw new Error('本段起始与结束年份需同时填写，或同时留空以恢复全部事件。')
+	const scope = projectScope(projectId)
+	let window: ProposalWindow | null = null
+	if (hasStart && hasEnd) {
+		if (!scope) throw new Error('请先在第 01 步设定历史范围。')
+		if (input.startYear! > input.endYear!) throw new Error('本段起始年份不能晚于结束年份。')
+		if (!overlaps(input.startYear!, input.endYear!, scope.startYear, scope.endYear)) {
+			throw new Error(`本段需与当前历史范围（${scope.startYear} 至 ${scope.endYear} 年）重叠。`)
+		}
+		window = { startYear: input.startYear!, endYear: input.endYear! }
+		const inside = adoptedEvidenceEvents(projectId).filter((event) => overlaps(event.start, event.end, window!.startYear, window!.endYear))
+		if (!inside.length) throw new Error('本段区间内没有可作依据的已采用事件，请放宽区间或先到第 03 步采用事件。')
+	} else if (input.startYear === undefined && input.endYear === undefined) {
+		window = proposalWindow(projectId)
+	}
+	const briefProvided = input.brief !== null && input.brief !== undefined
+	const brief = briefProvided ? (input.brief ?? '').trim().slice(0, proposalBriefCap) : proposalBrief(projectId)
+	db.prepare(
+		`INSERT INTO proposal_window (project_id, start_year, end_year, brief, updated_at) VALUES (?, ?, ?, ?, ?)
+		 ON CONFLICT(project_id) DO UPDATE SET start_year = excluded.start_year, end_year = excluded.end_year, brief = excluded.brief, updated_at = excluded.updated_at`,
+	).run(
+		projectId,
+		window ? historicalToAstronomical(window.startYear) : null,
+		window ? historicalToAstronomical(window.endYear) : null,
+		brief,
+		new Date().toISOString(),
+	)
+	return { window, brief: proposalBrief(projectId), events: outlineEvidence(projectId).length }
+}
+
 // Evidence ids are positional over the adopted historical events, so editing the adopted set
 // changes the ids; the outline route re-checks every citation against this list.
 // 待复核的旧派生事件不算可用依据：作者核对确认后才重新进入。
+// 设了本段区间时只在区间内取（REQ-067）：证据编号因此是「本段第几条」，提案、章纲与正文共用同一套编号。
 export function outlineEvidence(projectId: string): OutlineEvidence[] {
-	return spreadToLimit(adoptedEvidenceEvents(projectId), maxEvidence).map((event, index) => ({ id: `E${index + 1}`, event }))
+	const window = proposalWindow(projectId)
+	const events = window
+		? adoptedEvidenceEvents(projectId).filter((event) => overlaps(event.start, event.end, window.startYear, window.endYear))
+		: adoptedEvidenceEvents(projectId)
+	return spreadToLimit(events, maxEvidence).map((event, index) => ({ id: `E${index + 1}`, event }))
 }
 
 /** 章纲一次请求最多带走的证据条数；容量校验据此区分「全量」与「实际入请求」。 */
@@ -334,4 +414,48 @@ export function buildGenerationContext(projectId: string): GenerationContext | n
 			status: 'confirmed',
 		})),
 	}
+}
+
+export type ChapterCast = {
+	/** 本章用到的人物设定：参与本章证据事件的人物，加上章纲文字里点到名的人物；没写设定的不送。 */
+	characterProfiles: Array<{ name: string; personality: string; temperament: string }>
+	/** 本章证据事件体现的性格与精神风貌，按证据编号对应。 */
+	eventReveals: Array<{ evidenceId: string; reveal: string }>
+}
+
+/** 正文按需加载：只在生成某一章时，按该章引用的证据与章纲文字取出用到的人物设定与事件风貌，其余一概不送。 */
+export function chapterCast(
+	projectId: string,
+	chapter: { title: string; pov: string; synopsis: string; plot: string[]; fiction: string[]; endingHook: string },
+	evidence: Array<{ id: string; sourceEventId?: string | null }>,
+): ChapterCast {
+	const eventIds = [...new Set(evidence.map((item) => item.sourceEventId).filter((id): id is string => Boolean(id)))]
+	const marks = eventIds.map(() => '?').join(',')
+	const participants = eventIds.length
+		? new Set(
+				(db.prepare(`SELECT DISTINCT character_id AS id FROM plot_event_participants WHERE event_id IN (${marks})`).all(...eventIds) as Array<{ id: string }>).map(
+					(row) => row.id,
+				),
+			)
+		: new Set<string>()
+	const text = [chapter.title, chapter.pov, chapter.synopsis, ...chapter.plot, ...chapter.fiction, chapter.endingHook].join('\n')
+	const people = db
+		.prepare('SELECT id, name, personality, temperament FROM characters WHERE project_id = ? AND selected = 1 ORDER BY created_at')
+		.all(projectId) as Array<{ id: string; name: string; personality: string | null; temperament: string | null }>
+	const characterProfiles = people
+		.filter((person) => (person.personality ?? '').trim() || (person.temperament ?? '').trim())
+		.filter((person) => participants.has(person.id) || text.includes(person.name))
+		.map((person) => ({ name: person.name, personality: (person.personality ?? '').trim().slice(0, 600), temperament: (person.temperament ?? '').trim().slice(0, 600) }))
+	const reveals = eventIds.length
+		? new Map(
+				(db.prepare(`SELECT id, reveal FROM plot_events WHERE project_id = ? AND id IN (${marks})`).all(projectId, ...eventIds) as Array<{ id: string; reveal: string | null }>).map(
+					(row) => [row.id, (row.reveal ?? '').trim()],
+				),
+			)
+		: new Map<string, string>()
+	const eventReveals = evidence
+		.map((item) => ({ evidenceId: item.id, reveal: (item.sourceEventId && reveals.get(item.sourceEventId)) || '' }))
+		.filter((item) => item.reveal)
+		.map((item) => ({ ...item, reveal: item.reveal.slice(0, 600) }))
+	return { characterProfiles, eventReveals }
 }

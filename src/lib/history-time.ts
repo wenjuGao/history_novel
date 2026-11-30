@@ -10,3 +10,9 @@ export function astronomicalToHistorical(year: number): number {
 export function overlaps(start: number | null, end: number | null, from: number, to: number): boolean {
   return start !== null && end !== null && start <= to && end >= from;
 }
+/** 区间内逐年列出，跳过不存在的公元零年；密度带与弧图按这个序列排横轴。 */
+export function historicalYears(from: number, to: number): number[] {
+  const years: number[] = [];
+  for (let year = from; year <= to; year += 1) if (year !== 0) years.push(year);
+  return years;
+}

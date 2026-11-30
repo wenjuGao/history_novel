@@ -6,7 +6,14 @@ import path from 'node:path'
 const root = process.cwd()
 const catalog = JSON.parse(await readFile(path.join(root, 'data/catalog/history-books.json'), 'utf8'))
 const corpusRoot = path.join(root, 'data/local/corpus/wikisource')
-const report = { expectedBooks: catalog.books.length, expectedPages: 0, books: [], errors: [] }
+// pendingBooks（清史稿、续资治通鉴）只挂号未抓：不进应采页数，也不算缺页。
+const report = {
+	expectedBooks: catalog.books.length,
+	expectedPages: 0,
+	pendingBooks: (catalog.pendingBooks ?? []).map((book) => `${book.name}（${book.expectedPageCount} 卷）`),
+	books: [],
+	errors: [],
+}
 
 function safeFileStem(value) {
 	return Buffer.from(value, 'utf8').toString('base64url')

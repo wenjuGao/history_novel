@@ -11,8 +11,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useStory } from "@/components/story-provider";
+import { useProject } from "@/components/project-workspace";
 
 type Source = "local" | "model" | "manual";
+type YearWindow = { startYear: number; endYear: number } | null;
 type Proposal = {
 	slot: number;
 	revision: number;
@@ -28,13 +30,20 @@ type Proposal = {
 	status: "draft" | "selected" | "superseded";
 	modelRequestId: string | null;
 	specVersion: number | null;
+	brief: string;
 	updatedAt: string;
 };
 type Draft = { title: string; viewpoint: string; mainLine: string; synopsis: string; conflicts: string; fiction: string; evidence: string[] };
 type State = {
 	blocked: string | null;
 	inputHash: string | null;
-	evidence: Array<{ id: string; title: string }>;
+	evidence: Array<{ id: string; title: string; start: number; end: number }>;
+	/** 本段区间（REQ-067）：null 表示不限，提案用全部已采用事件。 */
+	window: YearWindow;
+	brief: string;
+	bounds: { startYear: number; endYear: number } | null;
+	totalEvents: number;
+	completed: boolean;
 	proposals: Proposal[];
 	selected: Proposal | null;
 	history: Array<{ slot: number; revisions: Proposal[] }>;
@@ -45,8 +54,21 @@ type State = {
 	specVersion: number | null;
 };
 type Preview = { prompt: { system: string; user: Record<string, unknown> }; estimate: State["estimate"] };
+/** 本段表单：年份留空即不限区间。 */
+type SegmentForm = { start: string; end: string; brief: string };
 
 const sourceLabels: Record<Source, string> = { local: "本地拼装", model: "模型生成", manual: "人工改写" };
+const briefCap = 2000;
+
+function segmentPayload(form: SegmentForm, completed: boolean): Record<string, unknown> {
+	const year = (value: string) => {
+		const trimmed = value.trim();
+		if (!trimmed) return null;
+		return Number(trimmed);
+	};
+	// 完结作品只回传录入内容：不带动作键就不会触发服务端的区间锁定。
+	return completed ? { brief: form.brief } : { startYear: year(form.start), endYear: year(form.end), brief: form.brief };
+}
 
 function toDraft(proposal: Proposal): Draft {
 	return {
@@ -79,9 +101,11 @@ function fromDraft(draft: Draft) {
 
 export function ProposalPanel({ projectId, onSaved }: { projectId: string; onSaved?: () => void }) {
 	const story = useStory();
+	const work = useProject();
 	const [state, setState] = useState<State | null>(null);
 	const [preview, setPreview] = useState<Preview | null>(null);
 	const [editing, setEditing] = useState<{ slot: number; draft: Draft } | null>(null);
+	const [segment, setSegment] = useState<SegmentForm>({ start: "", end: "", brief: "" });
 	const [allowExternalTransfer, setAllowExternalTransfer] = useState(false);
 	const [busy, setBusy] = useState<string | null>(null);
 	const [failed, setFailed] = useState("");
@@ -92,6 +116,8 @@ export function ProposalPanel({ projectId, onSaved }: { projectId: string; onSav
 		const result = (await response.json()) as State & { error?: string };
 		if (!response.ok) throw new Error(result.error ?? "无法读取剧情提案。");
 		setState(result);
+		// 本段表单以服务端已保存的设定为基线；生成请求会把表单当前值一并落库。
+		setSegment({ start: result.window ? String(result.window.startYear) : "", end: result.window ? String(result.window.endYear) : "", brief: result.brief ?? "" });
 	}, [projectId]);
 
 	useEffect(() => {
@@ -145,6 +171,8 @@ export function ProposalPanel({ projectId, onSaved }: { projectId: string; onSav
 
 	const tokenPlan = state.billingMode === "token-plan";
 	const stale = (proposal: Proposal) => state.inputHash !== null && proposal.inputHash !== state.inputHash;
+	// 头部刚切换的完结状态先在本轮生效，不必等提案接口重新拉一次；服务端仍按库里的状态把关。
+	const completed = state.completed || work.project.status === "completed";
 
 	return (
 		<section className="flex flex-col gap-3" aria-label="剧情提案">
@@ -171,12 +199,99 @@ export function ProposalPanel({ projectId, onSaved }: { projectId: string; onSav
 						三份提案来自同一组已采用史实，只区分视角、主线、冲突与虚构边界，不含章节表。本地提案零 Token、不外发；
 						重新生成只替换未选定的提案，选定的一份保持不动。
 					</p>
+					<section className="flex flex-col gap-2 rounded-sm border border-border bg-surface-sunken/50 px-2.5 py-2" aria-label="本段设定">
+						<div className="flex flex-wrap items-center gap-2">
+							<span className="text-[11px] font-medium text-foreground">本段依据</span>
+							<Badge variant={state.window ? "outline" : "secondary"}>
+								{state.window ? `${state.window.startYear} 至 ${state.window.endYear} 年` : "全部已采用事件"}
+							</Badge>
+							<Badge variant={state.evidence.length ? "success" : "warning"}>
+								{`入提案 ${state.evidence.length} 条`}
+								{state.window ? ` / 已采用 ${state.totalEvents} 条` : ""}
+							</Badge>
+							{completed && <Badge variant="secondary">作品已完结，区间锁定</Badge>}
+						</div>
+						{!completed && (
+							<div className="flex flex-wrap items-end gap-2">
+								<label className="flex flex-col gap-1">
+									<Label htmlFor="segment-start" className="text-[11px]">
+										起始年
+									</Label>
+									<Input
+										id="segment-start"
+										type="number"
+										className="h-8 w-28 text-[12px]"
+										value={segment.start}
+										placeholder={state.bounds ? String(state.bounds.startYear) : "不限"}
+										onChange={(event) => setSegment({ ...segment, start: event.target.value })}
+									/>
+								</label>
+								<label className="flex flex-col gap-1">
+									<Label htmlFor="segment-end" className="text-[11px]">
+										结束年
+									</Label>
+									<Input
+										id="segment-end"
+										type="number"
+										className="h-8 w-28 text-[12px]"
+										value={segment.end}
+										placeholder={state.bounds ? String(state.bounds.endYear) : "不限"}
+										onChange={(event) => setSegment({ ...segment, end: event.target.value })}
+									/>
+								</label>
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={busy !== null || !state.bounds}
+									title="取全部已采用事件的最早与最晚年份。"
+									onClick={() => state.bounds && setSegment({ ...segment, start: String(state.bounds.startYear), end: String(state.bounds.endYear) })}
+								>
+									取全段
+								</Button>
+								<Button
+									size="sm"
+									variant="ghost"
+									disabled={busy !== null || !state.window}
+									title="恢复为不限制年份"
+									onClick={() => setSegment({ ...segment, start: "", end: "" })}
+								>
+									清除区间
+								</Button>
+							</div>
+						)}
+						<label className="flex flex-col gap-1">
+							<Label htmlFor="segment-brief" className="text-[11px]">
+								自定义录入（想写成什么方向，本地拼装与模型提案都按它生成）
+							</Label>
+							<Textarea
+								id="segment-brief"
+								rows={3}
+								maxLength={briefCap}
+								value={segment.brief}
+								placeholder="例如：本段只写到汴州兵变；主线落在一个中层文官的取舍上；避免写宫廷秘闻。"
+								onChange={(event) => setSegment({ ...segment, brief: event.target.value.slice(0, briefCap) })}
+							/>
+						</label>
+						<div className="flex flex-wrap items-center gap-2">
+							<Button
+								size="sm"
+								variant="outline"
+								disabled={busy !== null}
+								onClick={() => void act({ action: "window", ...segmentPayload(segment, completed) }, "window", "本段设定已保存。")}
+							>
+								{busy === "window" ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />} 保存本段设定
+							</Button>
+							<span className="text-[11px] leading-relaxed text-muted-foreground">
+								{`${segment.brief.length}/${briefCap} 字 · 三个生成按钮都会先保存这里的设定再生成；改动起止年份会让已选定提案过期。`}
+							</span>
+						</div>
+					</section>
 					<div className="flex flex-wrap items-center gap-2">
 						<Button
 							size="sm"
 							variant="outline"
 							disabled={busy !== null}
-							onClick={() => void act({ action: "local" }, "local", "已按已采用史实拼装本地提案，未选定的槽位已替换为新版。")}
+							onClick={() => void act({ action: "local", ...segmentPayload(segment, completed) }, "local", "已按本段已采用史实拼装本地提案，未选定的槽位已替换为新版。")}
 						>
 							{busy === "local" ? <LoaderCircle size={14} className="animate-spin" /> : <Wand2 size={14} />} 本地提案
 						</Button>
@@ -185,10 +300,11 @@ export function ProposalPanel({ projectId, onSaved }: { projectId: string; onSav
 							variant="outline"
 							disabled={busy !== null}
 							onClick={async () => {
-								const result = await request({}, "preview");
+								const result = await request({ ...segmentPayload(segment, completed) }, "preview");
 								if (result) {
 									setPreview(result as unknown as Preview);
-									toast.success("已展开将要外发的内容与用量上限，未发送任何内容。");
+									await load();
+									toast.success("已展开将要外发的内容与用量上限，未发送任何请求。");
 								}
 							}}
 						>
@@ -197,7 +313,7 @@ export function ProposalPanel({ projectId, onSaved }: { projectId: string; onSav
 						<Button
 							size="sm"
 							disabled={busy !== null || !allowExternalTransfer || !state.configured}
-							onClick={() => void act({ action: "generate", allowExternalTransfer: true }, "generate", "模型提案已写入未选定槽位，逐份核对后再选定。")}
+							onClick={() => void act({ action: "generate", allowExternalTransfer: true, ...segmentPayload(segment, completed) }, "generate", "模型提案已写入未选定槽位，逐份核对后再选定。")}
 						>
 							{busy === "generate" ? <LoaderCircle size={14} className="animate-spin" /> : <Sparkles size={14} />} 生成模型提案
 						</Button>
@@ -245,6 +361,7 @@ export function ProposalPanel({ projectId, onSaved }: { projectId: string; onSav
 							<Badge variant="outline">{sourceLabels[proposal.source]}</Badge>
 							<Badge variant="outline">{`r${proposal.revision}`}</Badge>
 							{proposal.status === "selected" && <Badge variant="success">已选定</Badge>}
+							{proposal.brief && <Badge variant="outline" title={`生成时的作者录入：${proposal.brief}`}>依录入</Badge>}
 							{outdated && <Badge variant="warning">依据的史实已变化</Badge>}
 							{proposal.specVersion !== null && <Badge variant="outline">规格 v{proposal.specVersion}</Badge>}
 						</div>
@@ -314,7 +431,7 @@ export function ProposalPanel({ projectId, onSaved }: { projectId: string; onSav
 										{state.evidence.map((item) => {
 											const checked = draft.evidence.includes(item.id);
 											return (
-												<label className="flex items-center gap-1.5 text-[11px] text-muted-foreground" key={item.id} title={item.title}>
+												<label className="flex items-center gap-1.5 text-[11px] text-muted-foreground" key={item.id} title={`${item.start}—${item.end} ${item.title}`}>
 													<Checkbox
 														checked={checked}
 														onCheckedChange={(value) =>
@@ -350,6 +467,12 @@ export function ProposalPanel({ projectId, onSaved }: { projectId: string; onSav
 							</div>
 						) : (
 							<>
+								{proposal.brief && (
+									<p className="text-[11px] leading-relaxed text-muted-foreground">
+										<strong className="text-foreground">本段录入：</strong>
+										{proposal.brief}
+									</p>
+								)}
 								<p className="text-[11px] leading-relaxed text-muted-foreground">
 									<strong className="text-foreground">视角：</strong>
 									{proposal.viewpoint}

@@ -28,7 +28,7 @@
 	--card-foreground: #202b2a;
 	--popover: #fffefa;
 	--popover-foreground: #202b2a;
-	--primary: #244b43;
+	--primary: #17735a;
 	--primary-foreground: #fffefa;
 	--secondary: #e7ece4;
 	--secondary-foreground: #202b2a;
@@ -44,7 +44,7 @@
 	--warning-foreground: #fbfaf6;
 	--border: #dedfd6;
 	--input: #c9cdc3;
-	--ring: #244b43;
+	--ring: #17735a;
 	--chart-1: #244b43;
 	--chart-2: #b66b45;
 	--chart-3: #85946c;
@@ -53,54 +53,57 @@
 	--radius: 0.25rem;
 	--sidebar: #f0efe8;
 	--sidebar-foreground: #202b2a;
-	--sidebar-primary: #244b43;
+	--sidebar-primary: #17735a;
 	--sidebar-primary-foreground: #fbfaf6;
 	--sidebar-accent: #e7ece4;
 	--sidebar-accent-foreground: #202b2a;
 	--sidebar-border: #dedfd6;
-	--sidebar-ring: #244b43;
+	--sidebar-ring: #17735a;
 	--surface: #fffefa;
 	--surface-sunken: #eceae0;
 	--reading-measure: 88ch;
 }
 
-* {
-	box-sizing: border-box;
-}
-html {
-	min-height: 100%;
-	background: var(--background);
-	color-scheme: light;
-}
-html.dark {
-	color-scheme: dark;
-}
-body {
-	margin: 0;
-	color: var(--ink);
-	font-family: var(--font-sans);
-	font-size: 14px;
-}
-button,
-a {
-	color: inherit;
-	font: inherit;
-}
-button {
-	cursor: pointer;
-}
-button:disabled {
-	cursor: not-allowed;
-}
-a {
-	text-decoration: none;
-}
-h1,
-h2,
-h3,
-h4,
-p {
-	margin: 0;
+/* 放进 base 层：未分层的元素样式会压过 Tailwind 工具类（例如按钮的 text-primary-foreground）。 */
+@layer base {
+	* {
+		box-sizing: border-box;
+	}
+	html {
+		min-height: 100%;
+		background: var(--background);
+		color-scheme: light;
+	}
+	html.dark {
+		color-scheme: dark;
+	}
+	body {
+		margin: 0;
+		color: var(--ink);
+		font-family: var(--font-sans);
+		font-size: 14px;
+	}
+	button,
+	a {
+		color: inherit;
+		font: inherit;
+	}
+	button {
+		cursor: pointer;
+	}
+	button:disabled {
+		cursor: not-allowed;
+	}
+	a {
+		text-decoration: none;
+	}
+	h1,
+	h2,
+	h3,
+	h4,
+	p {
+		margin: 0;
+	}
 }
 
 @theme inline {
@@ -162,8 +165,8 @@ p {
 	--card-foreground: #e6e4db;
 	--popover: #1d2422;
 	--popover-foreground: #e6e4db;
-	--primary: #a3c6b6;
-	--primary-foreground: #0e1915;
+	--primary: #3fbf8f;
+	--primary-foreground: #06140f;
 	--secondary: #2a3230;
 	--secondary-foreground: #e6e4db;
 	--muted: #242c2a;
@@ -178,7 +181,7 @@ p {
 	--warning-foreground: #22160c;
 	--border: #333c39;
 	--input: #414b47;
-	--ring: #9dc0b0;
+	--ring: #3fbf8f;
 	--chart-1: #9dc0b0;
 	--chart-2: #d9a687;
 	--chart-3: #adc08d;
@@ -186,12 +189,12 @@ p {
 	--chart-5: #9aa39d;
 	--sidebar: #141918;
 	--sidebar-foreground: #e6e4db;
-	--sidebar-primary: #9dc0b0;
+	--sidebar-primary: #3fbf8f;
 	--sidebar-primary-foreground: #12201c;
 	--sidebar-accent: #2a3230;
 	--sidebar-accent-foreground: #e6e4db;
 	--sidebar-border: #333c39;
-	--sidebar-ring: #9dc0b0;
+	--sidebar-ring: #3fbf8f;
 	--surface: #1d2422;
 	--surface-sunken: #121817;
 	--paper: #171c1b;

@@ -85,7 +85,14 @@ type CorpusPerson = {
 	imported: boolean;
 };
 
-type PersonsData = { defaults: string[]; blocked: string[]; candidates: CorpusPerson[]; pending: CorpusPerson[]; ready: boolean };
+type PersonsData = {
+	defaults: string[];
+	blocked: string[];
+	candidates: CorpusPerson[];
+	pending: CorpusPerson[];
+	ready: boolean;
+	coverage: { from: number; to: number } | null;
+};
 type AutoRun = { status: string; steps: Array<{ key: string; ok: boolean; detail: string }> };
 
 const emptyEvidence: EvidenceDraft = { documentId: "", evidence: "", start: "", end: "", confirmed: false };
@@ -502,7 +509,11 @@ export function CharacterPicker({
 					</Alert>
 				) : persons.candidates.length === 0 ? (
 					<p className="text-[12px] leading-relaxed text-muted-foreground">
-						当前时间阶段内没有可考的史料人物。可调整范围、展开下方「年份待核」，或在终端执行 npm run corpus:persons 与 npm run corpus:years 后刷新。
+						{persons.coverage && data.scope && data.scope.start > persons.coverage.to
+							? `本机已定年史料止于 ${year(persons.coverage.to)} 年，当前范围在其之后：清代书目仍待抓取，民国以后没有可共享的古籍原文，请到第 03 步上传资料并导入人物。`
+							: persons.coverage && data.scope && data.scope.end < persons.coverage.from
+								? `本机已定年史料自 ${year(persons.coverage.from)} 年起，当前范围在其之前，请调整范围或手工新增人物。`
+								: "当前时间阶段内没有可考的史料人物。可调整范围、展开下方「年份待核」，或在终端执行 npm run corpus:persons 与 npm run corpus:years 后刷新。"}
 					</p>
 				) : (
 					<ul className="flex max-h-[320px] flex-col gap-1.5 overflow-y-auto pr-1">{persons.candidates.map(corpusPersonRow)}</ul>

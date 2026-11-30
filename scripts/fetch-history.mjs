@@ -322,8 +322,12 @@ async function main() {
 		return
 	}
 	const catalog = JSON.parse(await readFile(catalogPath, 'utf8'))
-	if (catalog.source.host !== host || catalog.books.length !== 25) throw new Error('Unexpected corpus catalog or source host.')
-	const books = options.book ? catalog.books.filter((book) => book.id === options.book) : catalog.books
+	if (catalog.source.host !== host || !Array.isArray(catalog.books) || !catalog.books.length) {
+		throw new Error('Unexpected corpus catalog or source host.')
+	}
+	// 默认书目照抓；pendingBooks（清史稿、续资治通鉴）只是挂号待抓，部头大，要单独排时段用 --book 指名跑。
+	const registry = [...catalog.books, ...(catalog.pendingBooks ?? [])]
+	const books = options.book ? registry.filter((book) => book.id === options.book) : catalog.books
 	if (!books.length) throw new Error(`Unknown book id: ${options.book}`)
 	const results = []
 	for (const book of books) results.push(await processBook(book, options))
@@ -350,6 +354,7 @@ async function main() {
 		totalCollected: bookStatuses.reduce((sum, item) => sum + item.collectedPageCount, 0),
 		totalMissing: bookStatuses.reduce((sum, item) => sum + item.missingPageCount, 0),
 		totalFailed: bookStatuses.reduce((sum, item) => sum + item.failed, 0),
+		pendingBooks: (catalog.pendingBooks ?? []).map((book) => `${book.name}（${book.expectedPageCount} 卷）`),
 		complete: bookStatuses.length === catalog.books.length && bookStatuses.every((item) => item.complete)
 	}
 	await saveJson(path.join(outputRoot, 'report.json'), summary)

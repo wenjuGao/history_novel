@@ -212,5 +212,25 @@
 			"expectedPageCount": 294,
 			"indexUrl": "https://zh.wikisource.org/wiki/%E8%B3%87%E6%B2%BB%E9%80%9A%E9%91%91"
 		}
+	],
+	"pendingBooks": [
+		{
+			"id": "xuzizhitongjian",
+			"name": "续资治通鉴",
+			"title": "續資治通鑑",
+			"category": "补充必含",
+			"expectedPageCount": 220,
+			"indexUrl": "https://zh.wikisource.org/wiki/%E7%BA%8C%E8%B3%87%E6%B2%BB%E9%80%9A%E9%91%91",
+			"note": "毕沅《续资治通鉴》上接《资治通鉴》止年，覆盖 960—1368，是宋辽金元段的编年底料。卷数按通行本挂号，抓取时以维基文库实际目录为准；未抓取前不进 corpus_book。"
+		},
+		{
+			"id": "qingshi",
+			"name": "清史稿",
+			"title": "清史稿",
+			"category": "补充必含",
+			"expectedPageCount": 536,
+			"indexUrl": "https://zh.wikisource.org/wiki/%E6%B8%85%E5%8F%B2%E7%A8%BF",
+			"note": "赵尔巽等《清史稿》本纪 25、志 142、表 53、列传 316，共 536 卷，覆盖 1616—1911。卷数按通行本挂号，抓取时以维基文库实际目录为准；未抓取前不进 corpus_book。"
+		}
 	]
 }

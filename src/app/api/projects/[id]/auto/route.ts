@@ -74,7 +74,9 @@ export async function POST(request: NextRequest, context: Context) {
 				endYear: Number(body.endYear),
 				region: typeof body.region === 'string' ? body.region : '',
 				characterNames: Array.isArray(body.characterNames) ? body.characterNames.map((item) => String(item)) : undefined,
-				plannedChapters: body.plannedChapters === undefined ? undefined : Number(body.plannedChapters),
+				// 留空或 'auto' 都表示让模型按已采用事件的内容量评估全书章数。
+				plannedChapters:
+					body.plannedChapters === undefined || body.plannedChapters === null || body.plannedChapters === 'auto' ? undefined : Number(body.plannedChapters),
 				maxEvents: body.maxEvents === undefined ? undefined : Number(body.maxEvents),
 			})
 			return NextResponse.json({ ok: true, run })

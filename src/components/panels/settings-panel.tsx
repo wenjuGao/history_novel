@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, KeyRound, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
 	Table,
 	TableBody,
@@ -29,9 +32,15 @@ type ModelsResponse = {
 };
 
 export function SettingsPanel() {
+	const router = useRouter();
 	const [data, setData] = useState<ModelsResponse | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [failed, setFailed] = useState("");
+	const [saving, setSaving] = useState(false);
+	const [saved, setSaved] = useState(false);
+	const [apiKey, setApiKey] = useState("");
+	const [writingModel, setWritingModel] = useState("");
+	const [fastModel, setFastModel] = useState("");
 
 	async function load() {
 		setLoading(true);
@@ -41,9 +50,13 @@ export function SettingsPanel() {
 			const result = (await response.json()) as ModelsResponse;
 			if (!response.ok) throw new Error(result.error ?? "无法读取百炼配置。");
 			setData(result);
+			setWritingModel(result.writingModel ?? "");
+			setFastModel(result.fastModel ?? "");
+			return true;
 		} catch (cause) {
 			setFailed(cause instanceof Error ? cause.message : "无法读取百炼配置。");
 			setData(null);
+			return false;
 		} finally {
 			setLoading(false);
 		}
@@ -52,6 +65,30 @@ export function SettingsPanel() {
 	useEffect(() => {
 		void load();
 	}, []);
+
+	async function save(event: React.FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		setSaving(true);
+		setFailed("");
+		setSaved(false);
+		try {
+			const response = await fetch("/api/models", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ apiKey, writingModel, fastModel }),
+			});
+			const result = await response.json() as { error?: string };
+			if (!response.ok) throw new Error(result.error ?? "无法保存模型配置。");
+			setApiKey("");
+			if (!await load()) return;
+			setSaved(true);
+			router.refresh();
+		} catch (cause) {
+			setFailed(cause instanceof Error ? cause.message : "无法保存模型配置。");
+		} finally {
+			setSaving(false);
+		}
+	}
 
 	return (
 		<div className="mx-auto flex w-full max-w-[60rem] flex-col gap-6 px-6 py-8">
@@ -95,6 +132,34 @@ export function SettingsPanel() {
 
 					<Separator />
 
+					<form onSubmit={save} className="flex flex-col gap-4">
+						<div className="flex flex-col gap-2">
+							<Label htmlFor="api-key">API Key</Label>
+							<Input id="api-key" type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="留空则保留当前密钥" />
+							<p className="text-[11px] text-muted-foreground">密钥仅保存在本机服务端，留空不会修改现有密钥。</p>
+						</div>
+						<div className="grid gap-4 sm:grid-cols-2">
+							{([
+								["writing-model", "正文模型", writingModel, setWritingModel],
+								["fast-model", "提取模型", fastModel, setFastModel],
+							] as const).map(([id, label, value, setValue]) => (
+								<div key={id} className="flex flex-col gap-2">
+									<Label htmlFor={id}>{label}</Label>
+									<select id={id} value={value} onChange={(event) => setValue(event.target.value)}
+										className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring">
+										{Object.entries(data.models ?? {}).map(([modelId, model]) => <option key={modelId} value={modelId}>{model.name}</option>)}
+									</select>
+								</div>
+							))}
+						</div>
+						<div className="flex items-center gap-3">
+							<Button type="submit" size="sm" disabled={saving}>{saving ? "保存中…" : "保存设置"}</Button>
+							{saved && <span role="status" className="text-xs text-success">设置已保存</span>}
+						</div>
+					</form>
+
+					<Separator />
+
 					<Table>
 						<TableHeader>
 							<TableRow>
@@ -113,13 +178,9 @@ export function SettingsPanel() {
 										{model.inputPricePerMillion} / {model.outputPricePerMillion}
 									</TableCell>
 									<TableCell className="text-right">
-										{data.writingModel === id ? (
-											<Badge variant="success">正文</Badge>
-										) : data.fastModel === id ? (
-											<Badge variant="secondary">提取</Badge>
-										) : (
-											<Badge variant="outline">未启用</Badge>
-										)}
+										{data.writingModel === id && <Badge variant="success">正文</Badge>}{" "}
+										{data.fastModel === id && <Badge variant="secondary">提取</Badge>}
+										{data.writingModel !== id && data.fastModel !== id && <Badge variant="outline">未启用</Badge>}
 									</TableCell>
 								</TableRow>
 							))}

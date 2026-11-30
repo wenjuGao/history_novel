@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { db } from '@/lib/db'
-import { buildGenerationContext } from '@/lib/plot-events'
+import { buildGenerationContext, proposalWindow } from '@/lib/plot-events'
 import { sha256, type ProposalBinding, type StoryPlan } from '@/lib/story-plan'
 
 // 剧情提案与章纲之间的绑定关系（REQ-051、REQ-056）：
@@ -18,6 +18,8 @@ export function proposalInputHash(projectId: string): string | null {
 	// 不应把已选定的提案与章纲一并作废；规格版本记录在提案与方案快照里供界面核对。
 	const canonical = JSON.stringify({
 		scope: context.scope,
+		// 本段区间决定了提案依据哪一段事件，改区间即改依据（REQ-067）；作者录入只是方向，不进哈希。
+		window: proposalWindow(projectId),
 		characters: context.historicalCharacters,
 		relations: context.associationPreview,
 		fiction: context.fiction,

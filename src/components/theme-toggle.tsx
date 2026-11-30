@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Theme = "light" | "dark";
 
@@ -13,7 +12,7 @@ function applyTheme(theme: Theme) {
 	window.localStorage.setItem("theme", theme);
 }
 
-export function ThemeToggle({ collapsed = false }: { collapsed?: boolean }) {
+export function ThemeToggle() {
 	const [theme, setTheme] = useState<Theme>("light");
 
 	useEffect(() => {
@@ -24,32 +23,23 @@ export function ThemeToggle({ collapsed = false }: { collapsed?: boolean }) {
 	const label = toDark ? "深色模式" : "浅色模式";
 
 	return (
-		<TooltipProvider>
-			<Tooltip>
-				<TooltipTrigger asChild>
-					<Button
-						variant={toDark ? "default" : "ghost"}
-						size={collapsed ? "icon-lg" : "sm"}
-						className={cn(
-							"w-full justify-center",
-							!collapsed && "gap-2",
-							toDark && "hover:bg-primary/90",
-						)}
-						aria-label={`切换到${label}`}
-						onClick={() => {
-							const next: Theme = toDark ? "dark" : "light";
-							applyTheme(next);
-							setTheme(next);
-						}}
-					>
-						{toDark ? <Moon size={15} /> : <Sun size={15} />}
-						{collapsed ? <span className="sr-only">{label}</span> : <span>{label}</span>}
-					</Button>
-				</TooltipTrigger>
-				<TooltipContent side="right" hidden={!collapsed}>
-					切换{label}
-				</TooltipContent>
-			</Tooltip>
-		</TooltipProvider>
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<Button
+					variant="outline"
+					size="icon"
+					className="shrink-0 rounded-full"
+					aria-label={`切换到${label}`}
+					onClick={() => {
+						const next: Theme = toDark ? "dark" : "light";
+						applyTheme(next);
+						setTheme(next);
+					}}
+				>
+					{toDark ? <Moon size={15} /> : <Sun size={15} />}
+				</Button>
+			</TooltipTrigger>
+			<TooltipContent side="right">切换到{label}</TooltipContent>
+		</Tooltip>
 	);
 }

@@ -98,11 +98,29 @@ const volumeName = '卷第一'
 const now = new Date().toISOString()
 
 // 三条记事：一条史家直接评述品性（tier 1）、一条行动记事（tier 2）、一条除拜事务（tier 3，默认折叠）。
-// 共享人名「李文」跨事件出现，用来验证去重带出。
+// 共享人名「李文」跨事件出现，用来验证去重带出。modern 模拟离线今译脚本写入的简体白话，第三条故意留空验证回退。
 const entries = [
-	{ key: 'e1', year: 801, label: '元年', text: '李文性仁恕，單騎入壘，謂眾曰：「止殺，吾不忍也。」', names: ['李文', '張某'] },
-	{ key: 'e2', year: 802, label: '二年', text: '二年，李文與賊戰于野，切諫，軍遂還。', names: ['李文'] },
+	{
+		key: 'e1',
+		year: 801,
+		label: '元年',
+		text: '李文性仁恕，單騎入壘，謂眾曰：「止殺，吾不忍也。」',
+		modern: '李文本性仁厚，曾单骑进入敌垒，对众人说：只准止杀，我不忍心伤人。',
+		names: ['李文', '張某'],
+	},
+	{
+		key: 'e2',
+		year: 802,
+		label: '二年',
+		text: '二年，李文與賊戰于野，切諫，軍遂還。',
+		modern: '二年，李文与贼军在野外交战，他又恳切进谏，军队于是撤回。',
+		names: ['李文'],
+	},
 	{ key: 'e3', year: 803, label: '三年', text: '三年三月，以王某為河東道節度使，贈太保。', names: ['王某'] },
+	// 维基文库整理者的校注／图说行：不是史事，既不该进候选，也不该送进模型。
+	{ key: 'e4', year: 804, label: '四年', text: '↑ 李文舊字某，據某書改。案：此段别本無文。', names: ['李文'] },
+	// 原文残缺处模型只能作评述，脚本拒收并标 gloss-rejected：译文留空，界面回退原文。
+	{ key: 'e5', year: 805, label: '五年', text: '五年，李文某事殘缺不傳。', names: ['李文'], glossRejected: true },
 ]
 const volumeText = entries.map((entry) => entry.text).join('\n')
 
@@ -145,6 +163,7 @@ function seedCorpus() {
 				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'exact', ?, ?)`,
 			)
 			.run(entry.key, bookId, volumeName, entry.year, entry.label, Number(entry.key.slice(1)), '唐', entry.text, 0, `${base}/test`, now)
+		database.prepare('UPDATE corpus_entry SET text_modern = ?, modern_model = ? WHERE entry_key = ?').run(entry.glossRejected ? '' : (entry.modern ?? ''), entry.glossRejected ? 'gloss-rejected' : '', entry.key)
 		database.prepare('DELETE FROM corpus_entry_person WHERE entry_key = ?').run(entry.key)
 		for (const name of entry.names) database.prepare('INSERT INTO corpus_entry_person(entry_key, name, is_death) VALUES (?, ?, 0)').run(entry.key, name)
 	}
@@ -181,10 +200,21 @@ try {
 	assert.ok(first, '缺少品性评述记事')
 	assert.equal(first.tier, 1)
 	assert.ok(first.cues.length >= 2, '应抽出多条品性线索')
-	assert.deepEqual([...first.names].sort(), ['張某', '李文'].sort(), '候选要带出记事里的人名')
+	assert.equal(first.modern, entries[0].modern, '候选要带出本机预译的简体白话')
+	assert.equal(first.text, entries[0].text, '原文仍逐字带着，核对与证据都靠它')
+	assert.equal(first.title, '李文本性仁厚', '有白话译文时建议标题取译文开头')
+	assert.deepEqual([...first.names].sort(), ['张某', '李文'].sort(), '候选人名按简体展示，库里存的还是史料繁体字形')
+	assert.ok(!stage.candidates.some((item) => item.key === 'corpus:e4'), `维基文库整理者的「↑」校注行不该进候选：${JSON.stringify(stage.candidates.map((item) => item.key))}`)
 	const admin = await call(`/api/projects/${projectId}/events/candidates?start=800&end=810&administrative=1`)
 	assert.ok(admin.candidates.some((item) => item.key === 'corpus:e3'), '显式要求时才显示除拜记事')
 	assert.equal(admin.candidates.find((item) => item.key === 'corpus:e3').tier, 3)
+	const untranslated = admin.candidates.find((item) => item.key === 'corpus:e3')
+	assert.equal(untranslated.modern, '', '没跑过今译的记事白话为空')
+	assert.equal(untranslated.title, '三年三月', '无译文时标题回退到简体化的原文开头')
+	const rejectedEntry = admin.candidates.find((item) => item.key === 'corpus:e5')
+	assert.ok(rejectedEntry, `评述被拒收的记事仍要出现在候选里：${JSON.stringify(admin.candidates.map((item) => item.key))}`)
+	assert.equal(rejectedEntry.modern, '', '标记 gloss-rejected 的记事白话留空，不把评述当译文')
+	assert.ok(!JSON.stringify(admin.candidates).includes('（注：'), '候选里不得再出现模型写的评述句')
 
 	// 2. 采用前预览：跨记事按人名去重，并标出还需要新建的人。
 	const preview = await call(`/api/projects/${projectId}/events/persons?keys=corpus:e1,corpus:e2`)
@@ -209,11 +239,15 @@ try {
 	assert.equal(adopted.carryOver.created.filter((name) => name === '李文').length, 1, `李文只建一次：${JSON.stringify(adopted.carryOver)}`)
 	const events = await call(`/api/projects/${projectId}/events`)
 	assert.equal(events.events.length, 3)
-	const eventOne = events.events.find((event) => event.title === '仁恕止殺')
+	const eventOne = events.events.find((event) => event.title === '仁恕止杀')
 	assert.equal(eventOne.evidence, entries[0].text, '证据必须是记事原文')
+	assert.equal(eventOne.summary, entries[0].modern, '批量采用的简介用白话译文，不再照抄原文')
+	assert.ok(eventOne.cues.every((cue) => cue.span), '线索句以简体回传仍要能在原文里定位并保留')
 	assert.equal(eventOne.start, 801, '年代回读本机记事')
 	assert.ok(eventOne.participants.some((person) => person.name === '李文'), '记事人名要挂成参与人物')
-	assert.equal(events.events.find((event) => event.sourceKey === 'corpus:e2').title, '二年', '未改标题时沿用记事开头的建议标题')
+	const eventTwo = events.events.find((event) => event.sourceKey === 'corpus:e2')
+	assert.equal(eventTwo.title, '二年', '未改标题时沿用白话开头的建议标题')
+	assert.equal(eventTwo.summary, entries[1].modern, '未带简介时按本机译文落库')
 
 	// 4. 重复采用同一记事要被拦下，避免事件与人物被写成两份。
 	const again = await call(`/api/projects/${projectId}/events`, { action: 'adoptMany', items: [{ key: 'corpus:e1', confirmed: true }] }, 400)
@@ -249,7 +283,8 @@ try {
 	assert.ok(afterGenerate.preview.names.length >= 1 && afterGenerate.preview.characters > 0, '写操作后的响应要带上完整界面状态，人物页据此算预览用量')
 	const requests = fixtureRequests()
 	if (requests) {
-		assert.equal(requests.length, 1, '一次生成只发一次请求')
+		assert.equal(requests.length, generated.estimate.batches, '每个规划批次只发一次请求')
+		assert.ok(requests.every((request) => request.refsResolve), '批内人物引用的记事编号都要能在本批 events 里找到')
 		assert.deepEqual(requests[0].names, generated.generated.map((item) => item.name).slice(0, requests[0].names.length))
 		assert.ok(requests[0].events.every((count) => count >= 1), '每位人物都要带上其记事')
 	}

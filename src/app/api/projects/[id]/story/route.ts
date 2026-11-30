@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { isLoopbackRequest, isSameOriginLoopback } from "@/lib/security";
 import { collectChapterStream } from "@/lib/chapter-stream.mjs";
 import { commitPlan, parsePlan, PlanVersionError, readPlan, sha256, validPlan, type GenerationContext, type StoryPlan } from "@/lib/story-plan";
-import { storedEvents, buildGenerationContext } from "@/lib/plot-events";
+import { storedEvents, buildGenerationContext, chapterCast } from "@/lib/plot-events";
 import { planProposalIssue, proposalGateReason, stampProposal } from "@/lib/proposal-binding";
 import { activeReferenceSpec } from "@/lib/reference-spec";
 import { outlineBlockReason, specGateReason } from "@/lib/outline-generate";
@@ -36,6 +36,7 @@ const systemPrompt = [
   `输出分两部分，用单独一行 ${metaMarker} 作为分隔标记：`,
   `第一部分是正文：第一行为「# 本章标题」，之后只写小说正文本身，正文（不含标题）目标长度约 ${bodyTargetChars} 字，按此字数安排情节节奏，写足后自然收束，不要为凑字重复情节，也不要提前草草收尾。正文中禁止出现任何说明性、核对性、元层面的文字，包括但不限于「事实依据」「虚构说明」「待核查问题」「写作规格应用说明」等标题或段落，也不得在正文末尾罗列证据编号清单或写作规格说明。`,
   `第二部分是元信息：在 ${metaMarker} 之后输出一个 JSON 对象（不要代码块围栏），字段为：factBasis（事实依据，字符串数组，逐条对应正文中标注的证据编号）、fictionNotes（虚构说明，字符串数组）、openQuestions（待核查问题，字符串数组）、specNotes（写作规格应用说明，字符串数组）、storyState（供下一章承接的故事状态，对象，字段为 summary 字符串、locations 字符串数组、relations 字符串数组、knowledge 字符串数组、threads 字符串数组；分别写本章收束后的摘要、在场人物所在地、关系口径变化、各视角已知与仍不知道的关键信息、未收束伏笔）。凡用户约束中要求“在文末说明/列出”的内容，一律写入本 JSON，不得写入正文。`,
+  "characterProfiles 只列本章用到的人物的性格与精神风貌设定（作者待核稿），eventReveals 是本章证据事件体现的人物风貌；二者只用于塑造人物言行与气质，不作为事实断言的依据。",
   "除标题、正文与该 JSON 外，不得输出任何其他内容。",
 ].join("");
 
@@ -230,7 +231,7 @@ function specVersionNotice(projectId: string, trial: GenerationContext, backfill
   return `本方案按写作规格 v${trial.reference.specVersion ?? "?"} 生成，本机最新已确认版本是 v${active.version ?? ""}；沿用旧规格不影响续写，如需采用新规格请重新确认方案。`;
 }
 
-function estimatePlan(plan: StoryPlan, trial: GenerationContext) {
+function estimatePlan(projectId: string, plan: StoryPlan, trial: GenerationContext) {
   const configuration = getBailianConfiguration();
   const mode = billingMode(process.env.BAILIAN_BASE_URL);
   const modelId = configuration?.writingModel ?? writingModelId;
@@ -251,6 +252,7 @@ function estimatePlan(plan: StoryPlan, trial: GenerationContext) {
       fictionBoundary: plan.fictionBoundary,
       constraints: trial.constraints,
       evidence: trial.evidence.filter((item) => chapter.historyEvidence.includes(item.id)),
+      ...chapterCast(projectId, chapter, trial.evidence.filter((item) => chapter.historyEvidence.includes(item.id))),
     });
     const inputTokenAllowance = Buffer.byteLength(systemPrompt + user, "utf8") + 1024;
     return {
@@ -335,7 +337,7 @@ export async function GET(request: NextRequest, context: Context) {
     const plan = parsePlan(row);
     const snapshot = planSnapshot(id, plan);
     const trial = snapshot?.context ?? null;
-    const estimate = trial ? estimatePlan(plan, trial) : null;
+    const estimate = trial ? estimatePlan(id, plan, trial) : null;
     const evidenceIssues = trial ? evidenceReviewIssues(id, trial) : [SNAPSHOT_MISSING_ISSUE];
     const specNotice = trial && snapshot ? specVersionNotice(id, trial, snapshot.backfilled) : null;
     const evidence = (trial?.evidence ?? []).map(({ id: evidenceId, title, revisionUrl, status }) => ({ evidenceId, title, revisionUrl, status }));
@@ -426,7 +428,7 @@ export async function POST(request: NextRequest, context: Context) {
     if (proposalIssue) return NextResponse.json({ error: proposalIssue }, { status: 409 });
     const pendingEvidence = evidenceReviewIssues(id, trial);
     if (pendingEvidence.length) return NextResponse.json({ error: `当前方案仍依赖待复核或已失效的证据，请先核对或更换依据并重新确认方案：${pendingEvidence.join("；")}` }, { status: 409 });
-    const estimate = estimatePlan(plan, trial);
+    const estimate = estimatePlan(id, plan, trial);
     const spent = attemptSpent(id, row.version);
     // REQ-035：整书预算不再是确认方案的必填项。确认只绑定「当前方案哈希 + 外发与证据核对 + 模型与计费口径」，
     // 逐次请求继续各自记录估算与真实用量；这里只保留本次明确填写的上限作为备注。
@@ -602,6 +604,7 @@ export async function POST(request: NextRequest, context: Context) {
     fictionBoundary: plan.fictionBoundary,
     constraints: trial.constraints,
     evidence,
+    ...chapterCast(id, chapter, evidence),
     confirmedStoryState: storyState.states.length
       ? {
           summary: storyState.summary,

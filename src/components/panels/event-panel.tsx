@@ -15,6 +15,9 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { astronomicalToHistorical } from "@/lib/history-time";
+import { EventDensityBand, type BandBucket, type BandEra, type BandRange } from "@/components/panels/event-density-band";
+import { PersonRail } from "@/components/panels/person-rail";
+import { RelationArc, type ArcEdge, type ArcNode } from "@/components/panels/relation-arc";
 
 type Participant = { id: string; name: string; participation: string };
 type Cue = { kind: string; word: string; span: string };
@@ -52,7 +55,10 @@ type StageEvent = {
 	year: number;
 	yearLabel: string;
 	period: string;
+	/** 史料原文，繁体逐字，用于核对。 */
 	text: string;
+	/** 简体白话译文（离线预翻，未翻时为空）。 */
+	modern: string;
 	title: string;
 	volume: string;
 	bookName: string;
@@ -72,11 +78,26 @@ type StageResult = {
 	total: number;
 	kinds: Array<{ kind: string; count: number }>;
 	people: number;
+	/** 密度带、缎带与弧图覆盖整个时间阶段；这里的年份都是天文纪年，转成历史纪年后才交给三个视图组件。 */
+	band: { from: number; to: number } | null;
+	timeline: BandBucket[];
+	eras: BandEra[];
+	network: {
+		nodes: Array<Omit<ArcNode, "checkedEvents">>;
+		edges: ArcEdge[];
+		hidden: number;
+		note: string;
+	} | null;
 };
 /** 勾选记事去重带出的人物预览。 */
 type BroughtPerson = { name: string; characterId: string | null; eventCount: number; firstYear: number | null; lastYear: number | null };
 
 const pageSize = 60;
+// 全选要跨分页补载入：接口单次最多 120 条，超过 selectAllCap 的筛选结果不自动翻页，避免一次拖入过大列表。
+const selectAllPage = 120;
+const selectAllCap = 1200;
+// 去重人物预览接口一次最多回读这么多条勾选记事。
+const personPreviewLimit = 100;
 const tierText: Record<number, string> = { 1: "体现性格与风貌", 2: "战政行动", 3: "除拜赠谥等事务" };
 const statusText: Record<PlotEvent["status"], string> = { candidate: "待核对", adopted: "已采用", rejected: "已排除" };
 const statusVariant: Record<PlotEvent["status"], "success" | "warning" | "outline"> = {
@@ -148,14 +169,14 @@ function toDraft(event: PlotEvent): Draft {
 	};
 }
 
-/** 从记事直接起稿：证据与年代取本机史料，品性描述由线索落底，作者可在弹窗里改写。 */
+/** 从记事直接起稿：简介用白话译文，证据与年代取本机史料原文，品性描述由线索落底，作者可在弹窗里改写。 */
 function draftFromStage(item: StageEvent, scope: Data["scope"]): Draft {
 	const year = String(astronomicalToHistorical(item.year));
 	return {
 		...blank,
 		sourceKey: item.key,
 		title: item.title,
-		summary: item.text,
+		summary: item.modern || item.text,
 		reveal: item.cues.map((cue) => `${cue.kind}：${cue.span || cue.word}`).join("；"),
 		region: scope?.region ?? "",
 		start: year,
@@ -180,9 +201,17 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 	const [stage, setStage] = useState<StageResult | null>(null);
 	const [stageBusy, setStageBusy] = useState(false);
 	const [stageMore, setStageMore] = useState(false);
+	const [selectingAll, setSelectingAll] = useState(false);
 	const [kind, setKind] = useState<string | null>(null);
 	const [administrative, setAdministrative] = useState(false);
 	const [brought, setBrought] = useState<BroughtPerson[] | null>(null);
+	// 密度带刷选出来的列表区间（历史纪年）；为空就是整个时间阶段。
+	const [range, setRange] = useState<BandRange | null>(null);
+	// 人物轨与弧图共用的反查目标：点一次只看这个人出现的记事，再点取消。
+	const [focus, setFocus] = useState<string | null>(null);
+	const [visuals, setVisuals] = useState(true);
+	const [adopting, setAdopting] = useState<string | null>(null);
+	const [relation, setRelation] = useState<{ edge: ArcEdge; fromId: string; toId: string; start: string; end: string; confirmed: boolean } | null>(null);
 
 	const load = useCallback(
 		async (signal?: AbortSignal) => {
@@ -205,13 +234,26 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 		return () => controller.abort();
 	}, [projectId, load]);
 
-	// 主列表＝第 01 步时间阶段内的史料记事；换范围或换筛选条件都从第一页重新取。
+	// 主列表＝第 01 步时间阶段内的史料记事；换范围或换筛选条件都从第一页重新取。返回本次取回的条目供全选跨分页续取。
 	const loadStage = useCallback(
-		async (options: { offset?: number; kindFilter?: string | null; showAdministrative?: boolean } = {}, signal?: AbortSignal) => {
+		async (
+			options: { offset?: number; kindFilter?: string | null; showAdministrative?: boolean; limit?: number } = {},
+			signal?: AbortSignal,
+		): Promise<StageEvent[] | null> => {
 			const scope = data?.scope;
-			if (!scope) return;
+			if (!scope) return null;
 			const useOffset = options.offset ?? 0;
-			const params = new URLSearchParams({ start: String(scope.startYear), end: String(scope.endYear), limit: String(pageSize), offset: String(useOffset) });
+			// 带子始终问整个阶段，列表只取刷选窗口：两者一起返回，界面才不会把「区间外还有多少」丢掉。
+			const params = new URLSearchParams({
+				start: String(range?.from ?? scope.startYear),
+				end: String(range?.to ?? scope.endYear),
+				bandFrom: String(scope.startYear),
+				bandTo: String(scope.endYear),
+				limit: String(options.limit ?? pageSize),
+				offset: String(useOffset),
+			});
+			if (focus) params.set("person", focus);
+			if (visuals) params.set("network", "1");
 			const activeKind = options.kindFilter ?? kind;
 			const activeAdmin = options.showAdministrative ?? administrative;
 			if (activeKind) params.set("kind", activeKind);
@@ -226,38 +268,42 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 					const merged = useOffset > 0 && current ? [...current.candidates, ...result.candidates] : result.candidates;
 					return { ...result, candidates: merged };
 				});
+				return result.candidates;
 			} catch (cause) {
-				if (cause instanceof Error && cause.name === "AbortError") return;
+				if (cause instanceof Error && cause.name === "AbortError") return null;
 				toast.error(cause instanceof Error ? cause.message : "无法读取该时间阶段的史料记事。");
+				return null;
 			} finally {
 				setStageBusy(false);
 				setStageMore(false);
 			}
 		},
-		[projectId, data?.scope, kind, administrative],
+		[projectId, data?.scope, kind, administrative, range, focus, visuals],
 	);
 
 	useEffect(() => {
 		const controller = new AbortController();
 		if (data?.scope) void loadStage({ offset: 0 }, controller.signal);
 		return () => controller.abort();
-	}, [data?.scope, kind, administrative, loadStage]);
+	}, [data?.scope, kind, administrative, range, focus, visuals, loadStage]);
 
 	const selectedKeys = useMemo(() => [...checked], [checked]);
+	// 人物预览接口一次最多回读 100 条，只带前 100 个键，勾选更多时不再重复请求。
+	const personPreviewQuery = useMemo(() => selectedKeys.slice(0, personPreviewLimit).join(","), [selectedKeys]);
 
 	// 选中的记事一变就回读去重后的人物，作者据此知道下一步会带出谁。
 	useEffect(() => {
-		if (!selectedKeys.length) {
+		if (!personPreviewQuery) {
 			setBrought(null);
 			return;
 		}
 		const controller = new AbortController();
-		fetch(`/api/projects/${projectId}/events/persons?keys=${encodeURIComponent(selectedKeys.join(","))}`, { cache: "no-store", signal: controller.signal })
+		fetch(`/api/projects/${projectId}/events/persons?keys=${encodeURIComponent(personPreviewQuery)}`, { cache: "no-store", signal: controller.signal })
 			.then(async (response) => (response.ok ? ((await response.json()) as { persons: BroughtPerson[] }) : null))
 			.then((result) => setBrought(result?.persons ?? null))
 			.catch(() => undefined);
 		return () => controller.abort();
-	}, [projectId, selectedKeys.join(",")]);
+	}, [projectId, personPreviewQuery]);
 
 	function toggleChecked(key: string) {
 		setChecked((current) => {
@@ -277,6 +323,117 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 			}
 			return next;
 		});
+	}
+
+	// 全选＝当前筛选条件下的全部记事：先把未载入的分页补齐，再按 selectableKeys 口径统一勾选。
+	async function selectAllMatching() {
+		if (!stage) return;
+		if (stage.total > selectAllCap) {
+			toast.error(`当前筛选共 ${stage.total} 条，超出全选上限 ${selectAllCap} 条，请先用密度带选区间或按品性筛选后再全选。`);
+			return;
+		}
+		setSelectingAll(true);
+		const collected = [...stage.candidates];
+		try {
+			while (collected.length < stage.total) {
+				const page = await loadStage({ offset: collected.length, limit: selectAllPage });
+				// 请求失败或分页到头就停手：宁可一条都不勾，也不留下勾了一半的全选。
+				if (!page || page.length === 0) return;
+				collected.push(...page);
+			}
+			markChecked([...new Set(collected.filter((item) => !item.adopted && Boolean(item.documentId)).map((item) => item.key))], true);
+		} finally {
+			setSelectingAll(false);
+		}
+	}
+
+	// 密度带三个视图统一在历史纪年下工作：服务端返回的天文纪年只在这里转换一次。
+	const view = useMemo(() => {
+		const scope = data?.scope;
+		const checkedEvents = new Map<string, number>();
+		for (const item of stage?.candidates ?? []) {
+			if (!checked.has(item.key)) continue;
+			for (const name of item.names) checkedEvents.set(name, (checkedEvents.get(name) ?? 0) + 1);
+		}
+		const year = (value: number | null) => (value === null ? null : astronomicalToHistorical(value));
+		const nodes = (stage?.network?.nodes ?? []).map((node) => ({
+			...node,
+			firstYear: year(node.firstYear),
+			lastYear: year(node.lastYear),
+			checkedEvents: checkedEvents.get(node.name) ?? 0,
+		}));
+		return {
+			band: stage?.band ? { from: astronomicalToHistorical(stage.band.from), to: astronomicalToHistorical(stage.band.to) } : null,
+			buckets: (stage?.timeline ?? []).map((bucket) => ({ ...bucket, year: astronomicalToHistorical(bucket.year) })),
+			eras: (stage?.eras ?? []).map((era) => ({ ...era, from: astronomicalToHistorical(era.from), to: astronomicalToHistorical(era.to) })),
+			range: { from: range?.from ?? scope?.startYear ?? 0, to: range?.to ?? scope?.endYear ?? 0 },
+			bandTotal: (stage?.timeline ?? []).reduce((sum, bucket) => sum + bucket.tier1 + bucket.tier2 + bucket.tier3, 0),
+			nodes,
+			edges: (stage?.network?.edges ?? []).map((edge) => ({ ...edge, startYear: year(edge.startYear), endYear: year(edge.endYear) })),
+			networkNote: stage?.network?.note ?? "",
+			hidden: stage?.network?.hidden ?? 0,
+		};
+	}, [stage, checked, range, data?.scope]);
+
+	function applyRange(next: BandRange) {
+		const scope = data?.scope;
+		if (!scope) return;
+		// 回到整段时把刷选清空，URL 参数与「已选区间」的提示才不会跟界面打架。
+		setRange(next.from === scope.startYear && next.to === scope.endYear ? null : next);
+	}
+
+	function adoptEdge(edge: ArcEdge) {
+		const idOf = (name: string) => view.nodes.find((node) => node.name === name)?.characterId ?? null;
+		const fromId = idOf(edge.from);
+		const toId = idOf(edge.to);
+		if (!fromId || !toId) {
+			toast.error("请先为双方建立人物档案，才能写入关系。");
+			return;
+		}
+		if (!edge.documentId || !edge.evidence) {
+			toast.error("这条共现线索没有可核对的史料原文。");
+			return;
+		}
+		setRelation({
+			edge,
+			fromId,
+			toId,
+			start: String(edge.startYear ?? view.range.from),
+			end: String(edge.endYear ?? view.range.to),
+			confirmed: false,
+		});
+	}
+
+	async function submitRelation() {
+		if (!relation) return;
+		const key = `${relation.edge.from}|${relation.edge.to}`;
+		setAdopting(key);
+		try {
+			const response = await fetch(`/api/projects/${projectId}/setup`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					action: "relation",
+					from: relation.fromId,
+					to: relation.toId,
+					label: relation.edge.label,
+					documentId: relation.edge.documentId,
+					evidence: relation.edge.evidence,
+					start: relation.start,
+					end: relation.end,
+					confirmed: relation.confirmed,
+				}),
+			});
+			const result = (await response.json()) as { error?: string };
+			if (!response.ok) throw new Error(result.error ?? "写入关系线索失败。");
+			setRelation(null);
+			toast.success("已写入待核关系，弧图里改成实线；要正式采用请到第 03 步核对。");
+			await loadStage({ offset: 0 });
+		} catch (cause) {
+			toast.error(cause instanceof Error ? cause.message : "写入关系线索失败。");
+		} finally {
+			setAdopting(null);
+		}
 	}
 
 	async function send(payload: Record<string, unknown>, key: string) {
@@ -317,7 +474,7 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 	async function adoptSelected() {
 		const items = (stage?.candidates ?? [])
 			.filter((item) => checked.has(item.key) && !item.adopted)
-			.map((item) => ({ key: item.key, confirmed: true, title: item.title, summary: item.text, reveal: "", cues: item.cues }));
+			.map((item) => ({ key: item.key, confirmed: true, title: item.title, reveal: "", cues: item.cues }));
 		if (!items.length) {
 			toast.error("请先逐条勾选「已核对原文」。");
 			return;
@@ -388,6 +545,8 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 	const selectableKeys = listed.filter((item) => !item.adopted && Boolean(item.documentId)).map((item) => item.key);
 	const selectableUnchecked = selectableKeys.filter((key) => !checked.has(key));
 	const selectableChecked = selectableKeys.filter((key) => checked.has(key));
+	// 全选按当前筛选的总数计，差额就是还需要补载入的分页条数。
+	const unloadedList = Math.max((stage?.total ?? 0) - listed.length, 0);
 	const storedKeys = data.events.filter((event) => event.status === "candidate" && inScope(event, data.scope)).map((event) => event.id ?? "");
 	const storedUnchecked = storedKeys.filter((key) => !checked.has(key));
 	const storedChecked = storedKeys.filter((key) => checked.has(key));
@@ -405,6 +564,7 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 		<div className="flex flex-col gap-3">
 			<p className="text-[12px] leading-relaxed text-muted-foreground">
 				以事件为主：先在第 01 步的时间阶段里挑出「史料已写出人物性格与精神风貌」的记事，逐条核对原文后批量采用；
+				记事按本机预译的简体白话显示，逐字原文并排在下面，核对与证据仍以原文为准；
 				采用时按人名去重带出人物，再到第 04 步配置性格与风貌。范围：
 				{data.scope ? `${data.scope.startYear} 至 ${data.scope.endYear} 年 · ${data.scope.region}` : "尚未设定，请先在第 01 步填写"}。
 			</p>
@@ -447,6 +607,62 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 				</div>
 			)}
 
+			{view.band && (
+				<div className="flex flex-col gap-1 rounded-sm border border-border bg-surface-sunken px-2.5 py-2">
+					<p className="text-[11px] text-muted-foreground">
+						拖动带子选一段，或点年号直接跳到那个年号；深色是已采用的记事。
+					</p>
+					<EventDensityBand
+						band={view.band}
+						buckets={view.buckets}
+						eras={view.eras}
+						range={view.range}
+						onRangeChange={applyRange}
+						listedTotal={stage?.total ?? 0}
+						bandTotal={view.bandTotal}
+						loading={stageBusy || stageMore}
+					/>
+				</div>
+			)}
+
+			<div className="flex flex-wrap items-center gap-1.5">
+				<Button size="xs" variant={visuals ? "secondary" : "ghost"} onClick={() => setVisuals((current) => !current)}>
+					<Users size={12} /> {visuals ? "收起人物与关联" : "看人物与关联"}
+				</Button>
+				{range && (
+					<Button size="xs" variant="ghost" onClick={() => setRange(null)}>
+						<RotateCcw size={12} /> 区间 {range.from}—{range.to} · 回到整段
+					</Button>
+				)}
+				{focus && (
+					<Button size="xs" variant="ghost" onClick={() => setFocus(null)}>
+						<RotateCcw size={12} /> 只看 {focus} · 取消
+					</Button>
+				)}
+			</div>
+
+			{visuals && (
+				<div className="grid gap-2 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
+					<PersonRail
+						persons={view.nodes}
+						focus={focus}
+						onFocusChange={setFocus}
+						hidden={view.hidden}
+						total={stage?.total ?? 0}
+						loading={stageBusy}
+					/>
+					<RelationArc
+						nodes={view.nodes}
+						edges={view.edges}
+						focus={focus}
+						onFocusChange={setFocus}
+						onAdopt={adoptEdge}
+						adopting={adopting}
+						note={view.networkNote}
+					/>
+				</div>
+			)}
+
 			<div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-surface-sunken px-2.5 py-2">
 				<p className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
 					<Check size={12} /> 已选 <span className="text-foreground">{selectedCount}</span> 条
@@ -454,13 +670,21 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 						<>
 							<Users size={12} /> 去重带出 <span className="text-foreground">{brought?.length ?? "…"}</span> 位人物
 							{brought && newPeople > 0 && <span>（新增 {newPeople} 位待核）</span>}
+							{selectedKeys.length > personPreviewLimit && <span>（按前 {personPreviewLimit} 条估算）</span>}
 						</>
 					)}
 				</p>
 				<div className="flex flex-wrap items-center gap-1.5">
-					<Button variant="ghost" size="xs" disabled={selectableUnchecked.length === 0} onClick={() => markChecked(selectableKeys, true)}>
-						全部标记已核对
+					<Button
+						variant="ghost"
+						size="xs"
+						disabled={selectingAll || stageBusy || stageMore || (unloadedList === 0 && selectableUnchecked.length === 0)}
+						onClick={() => void selectAllMatching()}
+					>
+						{selectingAll ? <LoaderCircle size={12} className="animate-spin" /> : null} 全选 {stage?.total ?? 0} 条
+						{unloadedList > 0 ? `（还需载入 ${unloadedList} 条）` : ""}
 					</Button>
+					{/* 清空只取消已载入条目的勾选；未载入的键留在集合里也不会进入采用，adoptSelected 只读 stage.candidates。 */}
 					<Button variant="ghost" size="xs" disabled={selectableChecked.length === 0} onClick={() => markChecked(selectableKeys, false)}>
 						清空
 					</Button>
@@ -509,8 +733,9 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 									{item.yearLabel ? ` · ${item.yearLabel}` : ""}
 									{item.period ? ` · ${item.period}` : ""} · {item.bookName}·{item.volume}
 								</p>
-								{/* 事件简介＝该条史料记事原文，逐字可核对。 */}
-								<p className="border-l-2 border-input pl-2 text-[11.5px] leading-relaxed text-foreground/90">{item.text}</p>
+								{/* 白话译文是主行，逐字可核对的史料原文并排放在下面。 */}
+								<p className="text-[12px] leading-relaxed text-foreground">{item.modern || item.text}</p>
+								{item.modern && <p className="border-l-2 border-input pl-2 text-[11.5px] leading-relaxed text-muted-foreground">{item.text}</p>}
 								{item.cues.length > 0 && (
 									<div className="flex flex-col gap-1">
 										{item.cues.map((cue) => (
@@ -629,7 +854,10 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 										</div>
 									)}
 									{event.evidence && (
-										<p className="border-l-2 border-input pl-2 text-[11px] leading-relaxed text-muted-foreground line-clamp-3">{event.evidence}</p>
+										<p className="border-l-2 border-input pl-2 text-[11px] leading-relaxed text-muted-foreground line-clamp-3">
+											<span className="text-foreground/70">原文：</span>
+											{event.evidence}
+										</p>
 									)}
 									<div className="flex flex-wrap items-center gap-1.5">
 										{event.status === "candidate" && (
@@ -939,6 +1167,53 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 								}}
 							>
 								{busy === `verify-${verifyTarget.id}` ? "确认中…" : "确认核对结果"}
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+			)}
+			{relation && (
+				<Dialog open onOpenChange={(open) => !open && setRelation(null)}>
+					<DialogContent>
+						<DialogHeader>
+							<DialogTitle>
+								写入关系：{relation.edge.from} 与 {relation.edge.to}
+							</DialogTitle>
+							<DialogDescription>
+								这条共现由史料同段记出，还没有进本作品的关系表。核对原文确实支持后写入，成为待核线索；正式采用到第 03 步人物资料里确认。
+							</DialogDescription>
+						</DialogHeader>
+						<div className="flex flex-col gap-3">
+							<p className="text-[12px] text-muted-foreground">
+								{relation.edge.label} · 年代 {relation.edge.startYear ?? "待补"}—{relation.edge.endYear ?? "待补"}
+							</p>
+							<p className="border-l-2 border-input pl-2 text-[11.5px] leading-relaxed text-foreground">{relation.edge.evidence}</p>
+							{relation.edge.url && (
+								<a className="text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2" href={relation.edge.url} target="_blank" rel="noreferrer">
+									查原文
+								</a>
+							)}
+							<div className="flex flex-wrap items-end gap-2">
+								<Label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+									起始年份
+									<Input className="w-24" value={relation.start} onChange={(event) => setRelation({ ...relation, start: event.target.value })} />
+								</Label>
+								<Label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+									结束年份
+									<Input className="w-24" value={relation.end} onChange={(event) => setRelation({ ...relation, end: event.target.value })} />
+								</Label>
+							</div>
+							<label className="flex items-start gap-2 text-[12px] text-muted-foreground">
+								<Checkbox checked={relation.confirmed} onCheckedChange={(checked) => setRelation({ ...relation, confirmed: checked === true })} />
+								已核对原文确实支持这条关系。
+							</label>
+						</div>
+						<DialogFooter>
+							<Button variant="ghost" onClick={() => setRelation(null)}>
+								取消
+							</Button>
+							<Button disabled={!relation.confirmed || adopting !== null} onClick={() => void submitRelation()}>
+								{adopting === `${relation.edge.from}|${relation.edge.to}` ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />} 写入待核线索
 							</Button>
 						</DialogFooter>
 					</DialogContent>

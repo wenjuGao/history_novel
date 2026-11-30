@@ -16,7 +16,7 @@ if (process.env.EVENT_FIRST_FIXTURE === '1') {
 		assert.equal(body.response_format?.type, 'json_object', '人物设定请求应是结构化输出')
 		assert.equal(body.enable_thinking, false, '人物设定请求应关闭思考模式')
 		const payload = JSON.parse(body.messages.find((item) => item.role === 'user').content)
-		appendFileSync(requestLog, `${JSON.stringify({ names: (payload.persons ?? []).map((person) => person.name), events: (payload.persons ?? []).map((person) => person.events.length) })}\n`)
+		appendFileSync(requestLog, `${JSON.stringify({ names: (payload.persons ?? []).map((person) => person.name), events: (payload.persons ?? []).map((person) => person.events.length), refsResolve: (payload.persons ?? []).every((person) => person.events.every((key) => (payload.events ?? []).some((event) => event.id === key))) })}\n`)
 		const persons = (payload.persons ?? []).map((person) => ({
 			name: person.name,
 			personality: `假稿：由 ${person.events.length} 条记事归纳。`,

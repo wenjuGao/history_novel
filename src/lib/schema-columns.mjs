@@ -2,6 +2,11 @@
 // 新列一律写在这里（以及 006 之类的建表语句），不要再在各处散落 ALTER TABLE。
 
 export const addedColumns = {
+	// 作品状态：'serializing'（未完结，可按起止分段选事件）/ 'completed'（完结，提案区间锁定）。
+	// ALTER TABLE 补不了 CHECK，取值一律由 lib/projects.ts 的 setProjectStatus 把关。
+	projects: {
+		status: "TEXT NOT NULL DEFAULT 'serializing'",
+	},
 	story_plan_approvals: {
 		billing_mode: "TEXT NOT NULL DEFAULT 'pay-as-you-go'",
 		model_id: "TEXT NOT NULL DEFAULT 'qwen3.8-max'",
@@ -23,7 +28,15 @@ export const addedColumns = {
 		review_reason: 'TEXT',
 		auto_continuations: 'INTEGER NOT NULL DEFAULT 0',
 	},
+	corpus_entry: {
+		// 文言记事的简体白话译文（scripts/translate-corpus-modern.mjs 离线写入）；空串表示尚未转译，原文列不动。
+		text_modern: "TEXT NOT NULL DEFAULT ''",
+		modern_model: "TEXT NOT NULL DEFAULT ''",
+		modern_at: "TEXT NOT NULL DEFAULT ''",
+	},
 	documents: { corpus_ref: 'TEXT' },
+	// 生成该提案时作者录入的方向（REQ-067）；留档以便回看「当初是按什么要求写的」。
+	plot_proposals: { brief: "TEXT NOT NULL DEFAULT ''" },
 	characters: {
 		review_status: "TEXT NOT NULL DEFAULT 'confirmed'",
 		// 性格与精神风貌由事件所带出的品性线索生成，profile_source 记录是人工写的还是模型写的待核稿。

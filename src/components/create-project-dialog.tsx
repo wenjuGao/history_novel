@@ -19,6 +19,8 @@ export type ProjectSummary = {
 	createdAt: string;
 	updatedAt: string;
 	version: number;
+	/** 作品是否已完结（REQ-067）：完结作品不再按起止年份分段选事件。 */
+	status: "serializing" | "completed";
 };
 
 export function CreateProjectDialog({

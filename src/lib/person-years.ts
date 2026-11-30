@@ -37,6 +37,15 @@ export function yearsIndexReady() {
 	return rowsReady('years')
 }
 
+/** 已定年记事的实际年份跨度。区间查不到东西时，界面要说清「本机缺这一段的书」还是「当时确实没有记事」。 */
+export function yearsCoverage(): { from: number; to: number } | null {
+	const row = db
+		.prepare('SELECT MIN(year_astronomical) AS fromYear, MAX(year_astronomical) AS toYear FROM corpus_entry')
+		.get() as { fromYear: number | null; toYear: number | null } | undefined
+	if (!row || row.fromYear === null || row.toYear === null) return null
+	return { from: row.fromYear, to: row.toYear }
+}
+
 function parseDeeds(value: string): PersonDeed[] {
 	try {
 		const parsed = JSON.parse(value)

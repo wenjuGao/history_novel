@@ -29,7 +29,7 @@ type Person = {
 	lastYear: number | null;
 	events: PersonEvent[];
 };
-type Preview = { count: number; names: string[]; eventCount: number; characters: number; model: string | null; blocked: string | null };
+type Preview = { count: number; names: string[]; eventCount: number; batches?: number; characters: number; model: string | null; blocked: string | null };
 type Data = {
 	persons: Person[];
 	blocked: string | null;
@@ -119,6 +119,7 @@ export function PersonProfilePanel({ projectId, onChanged }: { projectId: string
 		});
 	}
 
+	const allNames = useMemo(() => (data?.persons ?? []).map((person) => person.name), [data]);
 	const pendingNames = useMemo(() => (data?.persons ?? []).filter((person) => person.selected === 1 && !person.personality.trim() && !person.temperament.trim()).map((person) => person.name), [data]);
 	const batchNames = useMemo(() => (picked.size ? [...picked] : pendingNames), [picked, pendingNames]);
 	const preview = useMemo(() => {
@@ -126,7 +127,8 @@ export function PersonProfilePanel({ projectId, onChanged }: { projectId: string
 		const wanted = new Set(batchNames);
 		const rows = data.preview.names.filter((name) => wanted.has(name));
 		const chars = data.preview.characters * (data.preview.count ? rows.length / data.preview.count : 0);
-		return { count: rows.length, characters: Math.round(chars) };
+		// 与服务端批次规划同一上限：每批最多 8 位人物。
+		return { count: rows.length, characters: Math.round(chars), batches: Math.ceil(rows.length / 8) };
 	}, [data, batchNames]);
 
 	if (failed && !data) {
@@ -165,6 +167,15 @@ export function PersonProfilePanel({ projectId, onChanged }: { projectId: string
 					{picked.size > 0 && <span>· 已勾 {picked.size} 位</span>}
 				</p>
 				<div className="flex flex-wrap items-center gap-1.5">
+					<Button variant="ghost" size="xs" disabled={allNames.length === 0 || picked.size >= allNames.length} onClick={() => setPicked(new Set(allNames))}>
+						全选
+					</Button>
+					<Button variant="ghost" size="xs" disabled={pendingNames.length === 0} onClick={() => setPicked(new Set(pendingNames))}>
+						全选待配置 {pendingNames.length} 位
+					</Button>
+					<Button variant="ghost" size="xs" disabled={picked.size === 0} onClick={() => setPicked(new Set())}>
+						清空
+					</Button>
 					<Button size="xs" variant="outline" disabled={busy === "carry"} onClick={() => void send({ action: "carry" }, "carry").then((result) => result && toast.success(`已带出 ${result.carryOver?.created.length ?? 0} 位新人物。`))}>
 						{busy === "carry" ? <LoaderCircle size={12} className="animate-spin" /> : <RotateCcw size={12} />} 重新带出人物
 					</Button>
@@ -283,7 +294,8 @@ export function PersonProfilePanel({ projectId, onChanged }: { projectId: string
 						<div className="flex flex-col gap-2 text-[12px] leading-relaxed">
 							<p>
 								本次生成 <span className="text-foreground">{preview?.count ?? 0}</span> 位人物，外发内容约{" "}
-								<span className="text-foreground">{preview?.characters ?? 0}</span> 字符，模型 {data.preview.model ?? "未配置"}。
+								<span className="text-foreground">{preview?.characters ?? 0}</span> 字符，按共享事件规划为约{" "}
+								<span className="text-foreground">{preview?.batches ?? 0}</span> 批分别请求（每批只带本批人物的记事），模型 {data.preview.model ?? "未配置"}。
 							</p>
 							<p className="text-muted-foreground">{batchNames.slice(0, 20).join("、")}{batchNames.length > 20 ? ` 等 ${batchNames.length} 位` : ""}</p>
 							<label className="flex items-start gap-2 text-[11.5px] text-muted-foreground">
@@ -300,10 +312,11 @@ export function PersonProfilePanel({ projectId, onChanged }: { projectId: string
 								disabled={busy === "generate" || batchNames.length === 0 || !externalTransfer}
 								onClick={() => {
 									setConfirming(false);
-									void send({ action: "generate", names: picked.size ? [...picked] : [], allowExternalTransfer: true }, "generate").then((result) => {
+									void send({ action: "generate", names: batchNames, allowExternalTransfer: true }, "generate").then((result) => {
 										if (!result) return;
-										const written = (result as unknown as { saved?: { written: number } }).saved;
-										toast.success(`已生成 ${written?.written ?? 0} 位人物待核稿，请核对后保存。`);
+										const { saved, failures } = result as unknown as { saved?: { written: number }; failures?: string[] };
+										toast.success(`已生成 ${saved?.written ?? 0} 位人物待核稿，请核对后保存。`);
+										if (failures?.length) toast.error(`${failures.length} 批未成功，可稍后重试：${failures.join('；')}`);
 										setPicked(new Set());
 									});
 								}}

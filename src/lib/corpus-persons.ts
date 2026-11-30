@@ -3,7 +3,7 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
 import { assertEvidenceInSource, corpusBooksOverlappingScope, corpusDocumentIds, pinCorpus } from '@/lib/source-text'
-import { personProfiles, profileInScope, profileSpan, yearsIndexReady, type PersonProfile } from '@/lib/person-years'
+import { personProfiles, profileInScope, profileSpan, yearsCoverage, yearsIndexReady, type PersonProfile } from '@/lib/person-years'
 
 // 史料人物候选：把启发式索引（corpus_person / corpus_person_edge）按当前时间阶段收敛、打分并标出强关联，
 // 再用预处理出的人物年份档案（corpus_person_profile）按「生卒／活动区间与范围有交集」筛出确定候选。
@@ -234,7 +234,16 @@ export function corpusPersonCandidates(projectId: string, { limit = 120 }: { lim
 	const scope = projectScopeYears(projectId)
 	const blocked = new Set((db.prepare('SELECT name FROM corpus_person_blocks WHERE project_id = ?').all(projectId) as Array<{ name: string }>).map((row) => row.name))
 	const maxCharacters = (db.prepare('SELECT max_characters AS max FROM project_auto_settings WHERE project_id = ?').get(projectId) as { max: number } | undefined)?.max ?? 12
-	const empty = { books, candidates: [] as CorpusPersonCandidate[], pending: [] as CorpusPersonCandidate[], defaults: [] as string[], blocked: [...blocked], ready: yearsIndexReady() }
+	const coverage = yearsCoverage()
+	const empty = {
+		books,
+		coverage,
+		candidates: [] as CorpusPersonCandidate[],
+		pending: [] as CorpusPersonCandidate[],
+		defaults: [] as string[],
+		blocked: [...blocked],
+		ready: yearsIndexReady(),
+	}
 	if (!books.length) return empty
 	const all = aggregate(books.map((book) => book.id), blocked)
 	attachYearState(all, scope)
@@ -242,7 +251,7 @@ export function corpusPersonCandidates(projectId: string, { limit = 120 }: { lim
 	const candidates = all.filter((candidate) => candidate.yearState === 'in-range').slice(0, limit)
 	const pending = all.filter((candidate) => candidate.yearState === 'unknown').slice(0, 60)
 	const defaults = candidates.filter((candidate) => candidate.strong).slice(0, maxCharacters).map((candidate) => candidate.name)
-	return { books, candidates, pending, defaults, blocked: [...blocked], ready: yearsIndexReady() }
+	return { ...empty, candidates, pending, defaults }
 }
 
 // 把候选写入本项目：证据必须能在校验路径上命中原文，否则整条跳过（不静默放行）。

@@ -24,6 +24,10 @@ export async function GET(request: NextRequest, context: Context) {
 	const limit = Math.min(Math.max(Number(params.get('limit') ?? 60) || 60, 5), 120)
 	const offset = Math.max(Number(params.get('offset') ?? 0) || 0, 0)
 	const flag = (name: string) => params.get(name) === '1' || params.get(name) === 'true'
+	const band = (name: string) => {
+		const value = Number(params.get(name))
+		return Number.isInteger(value) && value !== 0 ? historicalToAstronomical(value) : null
+	}
 	const result = corpusEventCandidates(id, {
 		startYear: historicalToAstronomical(start),
 		endYear: historicalToAstronomical(end),
@@ -32,6 +36,12 @@ export async function GET(request: NextRequest, context: Context) {
 		kind: params.get('kind')?.trim() || null,
 		includeAdministrative: flag('administrative'),
 		onlySelectedPeople: flag('onlyPeople'),
+		// band 不带时（首次载入）密度带就等于列表区间，勾了区间刷选后列表变窄、带子仍是整段。
+		bandFrom: band('bandFrom'),
+		bandTo: band('bandTo'),
+		person: params.get('person')?.trim() || null,
+		withNetwork: flag('network'),
 	})
+	// 密度带、缎带与弧图里的年份一律保持天文纪年，跟 candidates 一致，由界面显示时转换。
 	return NextResponse.json(result, { headers: { 'cache-control': 'no-store' } })
 }

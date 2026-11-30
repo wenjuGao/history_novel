@@ -8,6 +8,7 @@ import { assertEvidenceInSource, historySources } from '@/lib/source-text'
 import { sourceKeyClaimed, writeEvent } from '@/lib/event-writes'
 import { corpusEntriesByIds } from '@/lib/corpus-events'
 import { carryOverEventPersons } from '@/lib/event-persons'
+import { toSimplified } from '@/lib/text-simplified.mjs'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -16,6 +17,11 @@ type Context = { params: Promise<{ id: string }> }
 
 function projectExists(projectId: string) {
 	return Boolean(db.prepare('SELECT id FROM projects WHERE id = ?').get(projectId))
+}
+
+// 人物由史料人名带出，库里存繁体字形；本作品内的人名在接口出口统一转简体给界面用。
+function simplifiedPeople<T extends { name: unknown }>(rows: T[]) {
+	return rows.map((row) => ({ ...row, name: toSimplified(String(row.name ?? '')) }))
 }
 
 function text(value: unknown, field: string, max: number) {
@@ -53,6 +59,8 @@ function evidenceCheck(documentId: string | null, evidence: string, projectId: s
 // 品性线索：文本由作者改写，线索（类别／命中词／所在句）只作来源记录，原句一律回读本机史料。
 function revealCues(value: unknown, evidence: string): RevealCue[] {
 	if (!Array.isArray(value)) return []
+	// 线索句在界面上已是简体写法，定位时把原文也转一次；作者另外写的句子仍然不认。
+	const simplifiedEvidence = toSimplified(evidence)
 	return value
 		.map((item) => {
 			const cue = (item ?? {}) as Record<string, unknown>
@@ -61,7 +69,7 @@ function revealCues(value: unknown, evidence: string): RevealCue[] {
 				kind: String(cue.kind ?? '').slice(0, 20),
 				word: String(cue.word ?? '').slice(0, 40),
 				// 界面改写过的原句不认，只保留仍能在证据原文里定位到的片段。
-				span: span && evidence.includes(span) ? span : '',
+				span: span && (evidence.includes(span) || simplifiedEvidence.includes(span)) ? span : '',
 			}
 		})
 		.filter((cue) => cue.kind && cue.word)
@@ -78,9 +86,11 @@ export async function GET(request: NextRequest, context: Context) {
 			scope: projectScope(id),
 			events: storedEvents(id),
 			candidates: derivedCandidates(id),
-			people: db
-				.prepare('SELECT id, name, selected, personality, temperament, profile_source, review_status FROM characters WHERE project_id = ? ORDER BY created_at')
-				.all(id),
+			people: simplifiedPeople(
+				db
+					.prepare('SELECT id, name, selected, personality, temperament, profile_source, review_status FROM characters WHERE project_id = ? ORDER BY created_at')
+					.all(id) as Array<{ id: string; name: string }>,
+			),
 			sources: historySources(id),
 		},
 		{ headers: { 'cache-control': 'no-store' } },
@@ -236,7 +246,8 @@ export async function POST(request: NextRequest, context: Context) {
 						id,
 						{
 							title: item.title || entry.title,
-							summary: item.summary || entry.text.slice(0, 4000),
+							// 简介取本机白话译文，没有译文才回退原文；证据永远是逐字原文。
+							summary: item.summary || (entry.modern || entry.text).slice(0, 4000),
 							kind: 'historical',
 							region,
 							startYear: entry.year,
@@ -348,9 +359,11 @@ export async function POST(request: NextRequest, context: Context) {
 			ok: true,
 			events: storedEvents(id),
 			candidates: derivedCandidates(id),
-			persons: db
-				.prepare('SELECT id, name, selected, personality, temperament, profile_source, review_status FROM characters WHERE project_id = ? AND selected = 1 ORDER BY created_at')
-				.all(id),
+			persons: simplifiedPeople(
+				db
+					.prepare('SELECT id, name, selected, personality, temperament, profile_source, review_status FROM characters WHERE project_id = ? AND selected = 1 ORDER BY created_at')
+					.all(id) as Array<{ id: string; name: string }>,
+			),
 			...extra,
 		})
 	} catch (error) {

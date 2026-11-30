@@ -15,6 +15,8 @@ export type CorpusRow = {
 	label: string;
 	complete: boolean;
 	icon: "histories" | "chronicle";
+	/** 该组在默认史料目录里的部数，徽标上的总数由它加出来，不写死。 */
+	bookCount: number;
 };
 
 export type ModelInfo = {
@@ -45,10 +47,12 @@ export function OverviewHome({
 	corpus,
 	models,
 	works,
+	pendingBooks = [],
 }: {
 	corpus: CorpusRow[];
 	models: ModelInfo;
 	works: WorkSummary[];
+	pendingBooks?: string[];
 }) {
 	const router = useRouter();
 	const [createOpen, setCreateOpen] = useState(false);
@@ -148,9 +152,12 @@ export function OverviewHome({
 												第 {work.version} 版 · 更新于 {work.updatedAtLabel}
 											</small>
 										</span>
-										<Badge variant={work.entry === "chapters" ? "success" : "outline"}>
-											{entryLabel[work.entry]}
-										</Badge>
+										<span className="flex items-center gap-1.5">
+											{work.status === "completed" && <Badge variant="secondary">已完结</Badge>}
+											<Badge variant={work.entry === "chapters" ? "success" : "outline"}>
+												{entryLabel[work.entry]}
+											</Badge>
+										</span>
 									</Link>
 								</li>
 							))}
@@ -162,7 +169,7 @@ export function OverviewHome({
 					<section className="flex flex-col gap-3">
 						<header className="flex items-center justify-between gap-3">
 							<h2 className="font-serif text-[16px] text-foreground">默认史料目录</h2>
-							<Badge variant="outline">25 部</Badge>
+							<Badge variant="outline">{corpus.reduce((sum, row) => sum + row.bookCount, 0)} 部</Badge>
 						</header>
 						<p className="text-[12px] leading-relaxed text-muted-foreground">
 							原文采集进度与事实核定分开显示；完成采集不等于已核定史实。
@@ -187,6 +194,7 @@ export function OverviewHome({
 						<p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
 							<Database size={13} className="mt-0.5 shrink-0" />
 							包含《史记》与《资治通鉴》；状态来自本地逐书采集报告。
+							{pendingBooks.length > 0 && <>另已挂号待抓取：{pendingBooks.join('、')}。</>}
 						</p>
 					</section>
 

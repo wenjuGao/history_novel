@@ -90,16 +90,18 @@ export async function POST(request: NextRequest, context: Context) {
 	const blocked = outlineBlockReason(id)
 	if (blocked) return NextResponse.json({ error: blocked }, { status: 409 })
 
-	const planned = body.plannedChapters === undefined ? 8 : Number(body.plannedChapters)
-	if (!Number.isInteger(planned) || planned < 1 || planned > MAX_PLAN_CHAPTERS) {
-		return NextResponse.json({ error: `计划章节数需为 1 至 ${MAX_PLAN_CHAPTERS} 的整数。` }, { status: 400 })
+	// 章数既可以是作者填的整数，也可以是 'auto' 或缺省：后者让第一组调用把全书章数一并评估出来。
+	const chapterInput = body.plannedChapters
+	const planned = chapterInput === undefined || chapterInput === null || chapterInput === 'auto' ? null : Number(chapterInput)
+	if (planned !== null && (!Number.isInteger(planned) || planned < 1 || planned > MAX_PLAN_CHAPTERS)) {
+		return NextResponse.json({ error: `计划章节数需为 1 至 ${MAX_PLAN_CHAPTERS} 的整数，或填 auto 由模型按内容评估。` }, { status: 400 })
 	}
 
 	const configuration = getBailianConfiguration()
 	const mode = billingMode(configuration?.baseURL ?? process.env.BAILIAN_BASE_URL)
 	// 逐组调用：预览与确认都按「一次一组」的资料量折算，组数一并回显给界面。
 	const { prompt: groupPrompt, groups, estimate } = outlineEstimate(id, planned, mode, configuration?.writingModel ?? outlineModelId)
-	const capacity = outlineCapacity(id, planned)
+	const capacity = outlineCapacity(id, planned ?? undefined)
 
 	// 界面逐组推进：每次只生成一组章节，已生成部分留在浏览器里，最后一组返回可直接保存的整本规划。
 	if (body.action === 'generate-group' || body.action === 'finalize') {
@@ -107,12 +109,13 @@ export async function POST(request: NextRequest, context: Context) {
 			return NextResponse.json({ error: '生成章纲需要把已核定的史料片段发送到百炼，请先明确确认资料外发。' }, { status: 400 })
 		}
 		// 容量拦截发在任何模型请求之前：计划章数超出证据可支撑量时先让作者补事件或改成稿章数。
-		if (body.action === 'generate-group' && body.overrideCapacity !== true) {
+		// 自估章数的第一组没有总数可比，等模型把章数评估出来再按同一条规则拦后续组。
+		if (body.action === 'generate-group' && planned !== null && body.overrideCapacity !== true) {
 			const overCapacity = capacityBlockReason(id, planned)
 			if (overCapacity) return NextResponse.json({ error: overCapacity, capacity }, { status: 409 })
 		}
 		const from = Number(body.from)
-		if (body.action === 'generate-group' && (!Number.isInteger(from) || from < 1 || from > planned)) {
+		if (body.action === 'generate-group' && (!Number.isInteger(from) || from < 1 || (planned !== null && from > planned))) {
 			return NextResponse.json({ error: '本组起始章号无效，请从第 1 章重新开始。' }, { status: 400 })
 		}
 		const accumulated = Array.isArray(body.accumulated) ? (body.accumulated as Chapter[]) : []
@@ -122,11 +125,13 @@ export async function POST(request: NextRequest, context: Context) {
 				return NextResponse.json({ ...mergeOutlinePlan(id, { plannedChapters: planned, from: 1, accumulated, book }), groups, generated: accumulated.length })
 			}
 			const result = await generateOutlineGroup(id, { plannedChapters: planned, from, accumulated, book })
+			// 自估时本组才定下全书章数，界面带着返回的 plannedChapters 继续后面的组。
+			const total = result.plannedChapters
 			const merged = [...accumulated, ...result.chapters]
 			// 组内少给章节时界面会带着已有章数再请下一组，直到凑满计划章数或作者主动成稿。
-			if (merged.length < planned) return NextResponse.json({ ...result, generated: merged.length })
+			if (merged.length < total) return NextResponse.json({ ...result, generated: merged.length })
 			return NextResponse.json({
-				...mergeOutlinePlan(id, { plannedChapters: planned, from: 1, accumulated: merged, book: result.book }),
+				...mergeOutlinePlan(id, { plannedChapters: total, from: 1, accumulated: merged, book: result.book }),
 				estimate: result.estimate,
 				usage: result.usage,
 				requestId: result.requestId,
@@ -143,7 +148,8 @@ export async function POST(request: NextRequest, context: Context) {
 	// 默认只预览：先把将要外发的内容与用量上限摊开，授权之前不发送任何请求。
 	if (body.action === 'skeleton') {
 		// REQ-056：按选定提案重排本地骨架章纲，零 Token、不外发，且只作为待确认草稿。
-		const skeleton = localOutlinePlan(id, planned)
+		// 本地骨架不调模型，按内容评估就是按已采用证据折算的建议章数。
+		const skeleton = localOutlinePlan(id, planned ?? capacity.suggestedChapters)
 		if (!skeleton) return NextResponse.json({ error: '没有可用的已采用事件，无法编排本地骨架章纲。' }, { status: 409 })
 		const current = readPlan(id)
 		const hash = sha256(JSON.stringify(skeleton))
@@ -159,12 +165,21 @@ export async function POST(request: NextRequest, context: Context) {
 		}
 	}
 	if (body.action !== 'generate') {
-		return NextResponse.json({ dryRun: true, prompt: { system: outlineSystemPrompt, user: groupPrompt }, estimate, groups, capacity, plannedChapters: planned })
+		return NextResponse.json({
+			dryRun: true,
+			prompt: { system: outlineSystemPrompt, user: groupPrompt },
+			estimate,
+			groups,
+			capacity,
+			plannedChapters: planned,
+			// 界面据此标明这次预览用的是作者章数还是模型自估。
+			chapterCountMode: planned === null ? 'auto' : 'manual',
+		})
 	}
 	if (body.allowExternalTransfer !== true) {
 		return NextResponse.json({ error: '生成大纲需要把已核定的史料片段发送到百炼，请先明确确认资料外发。' }, { status: 400 })
 	}
-	if (body.overrideCapacity !== true) {
+	if (planned !== null && body.overrideCapacity !== true) {
 		const overCapacity = capacityBlockReason(id, planned)
 		if (overCapacity) return NextResponse.json({ error: overCapacity, capacity }, { status: 409 })
 	}

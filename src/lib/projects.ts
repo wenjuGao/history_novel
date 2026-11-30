@@ -5,12 +5,16 @@ import { db } from '@/lib/db'
 import { pinCorpus } from '@/lib/source-text'
 import { pinReferenceSeries } from '@/lib/reference-spec'
 
+export type ProjectStatus = 'serializing' | 'completed'
+
 export type Project = {
 	id: string
 	name: string
 	createdAt: string
 	updatedAt: string
 	version: number
+	/** 作品是否已完结：完结后剧情提案不再按起止年份分段选事件。 */
+	status: ProjectStatus
 }
 
 type ProjectRow = {
@@ -19,6 +23,7 @@ type ProjectRow = {
 	created_at: string
 	updated_at: string
 	version: number
+	status?: string
 }
 
 function toProject(row: ProjectRow): Project {
@@ -27,18 +32,33 @@ function toProject(row: ProjectRow): Project {
 		name: row.name,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
-		version: row.version
+		version: row.version,
+		status: row.status === 'completed' ? 'completed' : 'serializing'
 	}
 }
 
 export function listProjects(): Project[] {
-	const rows = db.prepare('SELECT id, name, created_at, updated_at, version FROM projects ORDER BY updated_at DESC').all() as ProjectRow[]
+	const rows = db.prepare('SELECT id, name, created_at, updated_at, version, status FROM projects ORDER BY updated_at DESC').all() as ProjectRow[]
 	return rows.map(toProject)
 }
 
 export function getProject(id: string): Project | null {
-	const row = db.prepare('SELECT id, name, created_at, updated_at, version FROM projects WHERE id = ?').get(id) as ProjectRow | undefined
+	const row = db.prepare('SELECT id, name, created_at, updated_at, version, status FROM projects WHERE id = ?').get(id) as ProjectRow | undefined
 	return row ? toProject(row) : null
+}
+
+export function projectStatus(id: string): ProjectStatus {
+	const row = db.prepare('SELECT status FROM projects WHERE id = ?').get(id) as { status?: string } | undefined
+	return row?.status === 'completed' ? 'completed' : 'serializing'
+}
+
+export function setProjectStatus(id: string, status: ProjectStatus): Project {
+	if (status !== 'serializing' && status !== 'completed') throw new Error('作品状态只能是连载中或已完结。')
+	const now = new Date().toISOString()
+	const changed = db.prepare('UPDATE projects SET status = ?, updated_at = ? WHERE id = ? AND status != ?').run(status, now, id, status).changes
+	// 状态未变时不刷新 updated_at，否则首页的排序会被一次空操作打乱。
+	if (!changed && !getProject(id)) throw new Error('作品不存在。')
+	return getProject(id)!
 }
 
 /** 作品入口：回到首个未完成的前置步骤；全部就绪时回到章节目录。 */

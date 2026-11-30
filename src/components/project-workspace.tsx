@@ -1,10 +1,12 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { BookOpenText } from "lucide-react";
+import { useRouter, usePathname } from "next/navigation";
+import { BookOpenText, LoaderCircle } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { StoryProvider } from "@/components/story-provider";
 import type { ProjectSummary } from "@/components/create-project-dialog";
 
@@ -41,10 +43,34 @@ export function ProjectWorkspace({
 	children: ReactNode;
 }) {
 	const pathname = usePathname();
+	const router = useRouter();
 	const base = `/projects/${project.id}`;
+	// 完结状态是本机的一个开关：本地先落，服务端刷新只为把首页与布局的派生值一并带上。
+	const [status, setStatus] = useState(project.status);
+	const [savingStatus, setSavingStatus] = useState(false);
+	const toggleStatus = useCallback(async () => {
+		const next = status === "completed" ? "serializing" : "completed";
+		setSavingStatus(true);
+		try {
+			const response = await fetch(`/api/projects/${project.id}/status`, {
+				method: "PUT",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ status: next }),
+			});
+			const result = (await response.json()) as { project?: { status: ProjectSummary["status"] }; error?: string };
+			if (!response.ok || !result.project) throw new Error(result.error ?? "作品状态更新失败。");
+			setStatus(result.project.status);
+			router.refresh();
+			toast.success(next === "completed" ? "已标记为完结：剧情提案回到全部已采用事件，不再分段。" : "已撤回为连载中：可按起止年份分段选择事件。");
+		} catch (cause) {
+			toast.error(cause instanceof Error ? cause.message : "作品状态更新失败。");
+		} finally {
+			setSavingStatus(false);
+		}
+	}, [project.id, router, status]);
 
 	return (
-		<ProjectContext.Provider value={{ project }}>
+		<ProjectContext.Provider value={{ project: { ...project, status } }}>
 			<StoryProvider key={project.id} projectId={project.id}>
 				<div className="flex h-full min-h-0 flex-col">
 					<header className="flex shrink-0 flex-col gap-2.5 border-b border-border bg-surface px-6 py-3">
@@ -60,12 +86,24 @@ export function ProjectWorkspace({
 									</p>
 								</div>
 							</div>
-							<Link
-								href="/"
-								className="shrink-0 rounded-sm border border-border px-2.5 py-1 text-[12px] text-foreground transition-colors hover:bg-muted"
-							>
-								返回概览
-							</Link>
+							<div className="flex shrink-0 items-center gap-2">
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={savingStatus}
+									title={status === "completed" ? "撤回完结状态，恢复按起止年份分段选事件。" : "标记完结后，剧情提案不再按起止分段选取事件。"}
+									onClick={() => void toggleStatus()}
+								>
+									{savingStatus ? <LoaderCircle size={14} className="animate-spin" /> : null}
+									{status === "completed" ? "已完结 · 撤回" : "标记为完结"}
+								</Button>
+								<Link
+									href="/"
+									className="shrink-0 rounded-sm border border-border px-2.5 py-1 text-[12px] text-foreground transition-colors hover:bg-muted"
+								>
+									返回概览
+								</Link>
+							</div>
 						</div>
 						<nav aria-label="作品步骤导航">
 							<ol className="flex min-w-0 items-center gap-1 overflow-x-auto">

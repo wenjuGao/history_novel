@@ -11,7 +11,10 @@ import { eventBroughtPersons, type EventPerson } from '@/lib/event-persons'
 // 外发是显式动作（与剧情提案、章纲同一口径：请求内确认，或项目已长期同意）；未命中的姓名一律丢弃，写库标 profile_source='model' 等待作者核对。
 
 export const profileModelId = 'qwen3.8-flash' as BailianModelId
-export const profileBatchSize = 20
+// 每批人物数与外发字数共同受限：输出约 360 token/人，8 人一批留足 JSON 收尾余量，不会被 max_tokens 截断。
+export const profileBatchSize = 8
+export const profileBatchChars = 12000
+export const profileBatchConcurrency = 3
 export const profileMaxOutputTokens = 4000
 
 export class ProfileError extends Error {
@@ -25,6 +28,7 @@ export class ProfileError extends Error {
 export type ProfileEstimate = {
 	billingMode: string
 	modelId: string
+	batches: number
 	inputTokenAllowance: number
 	maxOutputTokens: number
 	tokenAllowance: number
@@ -34,13 +38,13 @@ export type ProfileEstimate = {
 export type ProfileSubject = {
 	name: string
 	/** 带出该人物的已采用事件（标题＋证据原文＋品性线索），最多 8 条。 */
-	events: Array<{ title: string; year: number; evidence: string; cues: string[]; reveal: string }>
+	events: Array<{ id: string; title: string; year: number; evidence: string; cues: string[]; reveal: string }>
 }
 
-function yearLabel(year: number | null) {
-	if (year === null) return ''
-	const historical = astronomicalToHistorical(year)
-	return historical < 0 ? `公元前${-historical}年` : `公元${historical}年`
+/** 一批的外发上下文：事件在批内去重编号，人物只引用编号，同一条记事不重复发送。 */
+export type ProfileBatch = {
+	events: Array<{ id: string; title: string; year: number; evidence: string; cues: string[]; reveal: string }>
+	persons: Array<{ name: string; events: string[] }>
 }
 
 /** 只送本机已核对过的内容：人名、事件标题、纪年、证据原文与品性线索，不带作品名之外的其它资料。 */
@@ -51,6 +55,7 @@ export function profileSubjects(persons: EventPerson[], names?: string[]): Profi
 		.map((person) => ({
 			name: person.name,
 			events: person.events.slice(0, 8).map((event) => ({
+				id: event.id,
 				title: event.title.slice(0, 120),
 				year: astronomicalToHistorical(event.start),
 				evidence: event.evidence.slice(0, 900),
@@ -61,22 +66,55 @@ export function profileSubjects(persons: EventPerson[], names?: string[]): Profi
 		.filter((subject) => subject.events.length)
 }
 
-export const profileSystemPrompt = `你是历史题材长篇小说的人物设定助手。用户给出若干人物，每人附带若干条本机史料记事（已核对的原文与品性线索）。
+/** 规划批次：按首个事件排序让共享记事的人物落在同一批，再按人数与字数上限贪心切分。 */
+export function planProfileBatches(subjects: ProfileSubject[]): ProfileBatch[] {
+	const ordered = [...subjects].sort((a, b) => a.events[0].year - b.events[0].year || a.events[0].id.localeCompare(b.events[0].id))
+	const batches: ProfileBatch[] = []
+	let current: ProfileBatch = { events: [], persons: [] }
+	let chars = 0
+	let keys = new Map<string, string>()
+	for (const subject of ordered) {
+		const fresh = subject.events.filter((event) => !keys.has(event.id))
+		const added = JSON.stringify(fresh).length + subject.name.length + 40
+		if (current.persons.length && (current.persons.length >= profileBatchSize || chars + added > profileBatchChars)) {
+			batches.push(current)
+			current = { events: [], persons: [] }
+			chars = 0
+			keys = new Map()
+		}
+		const refs = subject.events.map((event) => {
+			let key = keys.get(event.id)
+			if (!key) {
+				key = `E${keys.size + 1}`
+				keys.set(event.id, key)
+				current.events.push({ ...event, id: key })
+				chars += JSON.stringify(event).length
+			}
+			return key
+		})
+		current.persons.push({ name: subject.name, events: refs })
+		chars += subject.name.length + 40
+	}
+	if (current.persons.length) batches.push(current)
+	return batches
+}
+
+export const profileSystemPrompt = `你是历史题材长篇小说的人物设定助手。用户给出一批本机史料记事 events（已核对的原文与品性线索，各有编号）和若干人物 persons（events 字段列出该人物参与的记事编号）。
 只为这些人物归纳「性格」与「精神风貌」两项描述，作为作者的待核初稿。
 要求：
-1. 全部依据所给记事，不得引入记事之外的史实，不得虚构生平；证据不足时写「史料未足」并说明缺什么。
+1. 每位人物只依据其编号对应的记事，不得引入记事之外的史实，不得虚构生平；证据不足时写「史料未足」并说明缺什么。
 2. 性格写稳定的行事倾向；精神风貌写气度、节操与时代气质，两者不重复。
 3. 每位人物各 60 至 160 字，陈述句，不用条目符号，不写成评语堆砌。
 4. 严格只输出 JSON：{"persons":[{"name":"…","personality":"…","temperament":"…"}]}， persons 数量与输入人物数一致，name 原样返回。`.trim()
 
-export function profilePayload(projectId: string, names?: string[]): { projectId: string; persons: ProfileSubject[] } {
-	return { projectId, persons: profileSubjects(eventBroughtPersons(projectId), names) }
+export function profileBatches(projectId: string, names?: string[]): ProfileBatch[] {
+	return planProfileBatches(profileSubjects(eventBroughtPersons(projectId), names))
 }
 
-export function profileEstimateFor(userPrompt: string, mode: string, modelId: BailianModelId, personCount: number): ProfileEstimate {
+function batchEstimate(batch: ProfileBatch, mode: string, modelId: BailianModelId): Omit<ProfileEstimate, 'batches'> {
 	const prices = BAILIAN_MODELS[modelId] ?? BAILIAN_MODELS[profileModelId]
-	const maxOutputTokens = Math.min(profileMaxOutputTokens, 400 + personCount * 320)
-	const inputTokenAllowance = Buffer.byteLength(profileSystemPrompt + userPrompt, 'utf8') + 1024
+	const maxOutputTokens = Math.min(profileMaxOutputTokens, 400 + batch.persons.length * 360)
+	const inputTokenAllowance = Buffer.byteLength(profileSystemPrompt + JSON.stringify(batch), 'utf8') + 1024
 	return {
 		billingMode: mode,
 		modelId,
@@ -88,20 +126,34 @@ export function profileEstimateFor(userPrompt: string, mode: string, modelId: Ba
 	}
 }
 
-/** 外发清单：不发请求，只算出会被送出去的人物与字数，供作者确认。 */
+export function profileEstimateFor(batches: ProfileBatch[], mode: string, modelId: BailianModelId): ProfileEstimate {
+	const parts = batches.map((batch) => batchEstimate(batch, mode, modelId))
+	const sum = (pick: (part: Omit<ProfileEstimate, 'batches'>) => number) => parts.reduce((total, part) => total + pick(part), 0)
+	return {
+		billingMode: mode,
+		modelId,
+		batches: batches.length,
+		inputTokenAllowance: sum((part) => part.inputTokenAllowance),
+		maxOutputTokens: sum((part) => part.maxOutputTokens),
+		tokenAllowance: sum((part) => part.tokenAllowance),
+		ceilingCny: mode === 'token-plan' ? null : sum((part) => part.ceilingCny ?? 0),
+	}
+}
+
+/** 外发清单：不发请求，只算出会被送出去的人物、批次与字数，供作者确认。 */
 export function profilePreview(projectId: string, names?: string[]) {
-	const payload = profilePayload(projectId, names)
+	const batches = profileBatches(projectId, names)
 	const configuration = getBailianConfiguration()
 	const modelId = configuration?.fastModel ?? profileModelId
-	const userPrompt = JSON.stringify(payload)
 	return {
 		blocked: profilesBlockedReason(projectId),
-		count: payload.persons.length,
-		names: payload.persons.map((person) => person.name),
-		eventCount: payload.persons.reduce((sum, person) => sum + person.events.length, 0),
-		characters: [...userPrompt].length,
+		count: batches.reduce((sum, batch) => sum + batch.persons.length, 0),
+		names: batches.flatMap((batch) => batch.persons.map((person) => person.name)),
+		eventCount: batches.reduce((sum, batch) => sum + batch.events.length, 0),
+		batches: batches.length,
+		characters: batches.reduce((sum, batch) => sum + [...JSON.stringify(batch)].length, 0),
 		model: modelId,
-		estimate: profileEstimateFor(userPrompt, billingMode(configuration?.baseURL ?? process.env.BAILIAN_BASE_URL), modelId, payload.persons.length),
+		estimate: profileEstimateFor(batches, billingMode(configuration?.baseURL ?? process.env.BAILIAN_BASE_URL), modelId),
 	}
 }
 
@@ -143,48 +195,83 @@ function sanitizeDrafts(raw: unknown, known: Set<string>): ProfileDraft[] {
 export type ProfileGeneration = {
 	generated: ProfileDraft[]
 	missing: string[]
+	/** 失败批次的说明；其余批次已照常返回并落库。 */
+	failures: string[]
 	usage: { promptTokens: number | null; completionTokens: number | null } | null
-	requestId: string | null
+	requestIds: string[]
 	estimate: ProfileEstimate
 }
 
-/** 批量生成但不写库：作者确认后再由 save 落 manual，或直接落 model 待核。 */
-export async function generatePersonProfiles(projectId: string, names?: string[]): Promise<ProfileGeneration> {
+/** 分批生成：每批独立请求、独立解析，onBatch 让调用方逐批落库，某一批失败不连累已完成的批次。 */
+export async function generatePersonProfiles(
+	projectId: string,
+	names: string[] | undefined,
+	onBatch: (drafts: ProfileDraft[]) => void = () => {},
+): Promise<ProfileGeneration> {
 	const blocked = profilesBlockedReason(projectId)
 	if (blocked) throw new ProfileError(blocked, 400)
-	const payload = profilePayload(projectId, names)
+	const batches = profileBatches(projectId, names)
+	if (!batches.length) throw new ProfileError('所选人物没有可用的已采用事件，无法生成。', 400)
 	const configuration = getBailianConfiguration()!
 	const modelId = configuration.fastModel
-	const userPrompt = JSON.stringify(payload)
-	const estimate = profileEstimateFor(userPrompt, configuration.billingMode, modelId, payload.persons.length)
-	const client = new OpenAI({ apiKey: configuration.apiKey, baseURL: configuration.baseURL, maxRetries: 0, timeout: 600_000 })
-	let completion: OpenAI.Chat.Completions.ChatCompletion
-	try {
-		completion = await client.chat.completions.create({
-			model: modelId,
-			messages: [
-				{ role: 'system', content: profileSystemPrompt },
-				{ role: 'user', content: userPrompt },
-			],
-			max_tokens: estimate.maxOutputTokens,
-			temperature: 0.4,
-			response_format: { type: 'json_object' },
-			enable_thinking: false,
-		} as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & { enable_thinking: boolean })
-	} catch (error) {
-		throw new ProfileError(
-			error instanceof OpenAI.APIError ? `人物设定生成失败：HTTP ${error.status}；未写入任何人物。` : '人物设定请求状态未知；未写入任何人物，请先核对百炼请求记录。',
-			502,
-		)
+	const estimate = profileEstimateFor(batches, configuration.billingMode, modelId)
+	const client = new OpenAI({ apiKey: configuration.apiKey, baseURL: configuration.baseURL, maxRetries: 0, timeout: 300_000 })
+	const generated: ProfileDraft[] = []
+	const failures: string[] = []
+	const requestIds: string[] = []
+	let promptTokens = 0
+	let completionTokens = 0
+	let usageSeen = false
+
+	const run = async (batch: ProfileBatch, index: number) => {
+		const label = `第 ${index + 1}/${batches.length} 批（${batch.persons.map((person) => person.name).join('、')}）`
+		const known = new Set(batch.persons.map((person) => person.name))
+		try {
+			const completion = (await client.chat.completions.create({
+				model: modelId,
+				messages: [
+					{ role: 'system', content: profileSystemPrompt },
+					{ role: 'user', content: JSON.stringify(batch) },
+				],
+				max_tokens: batchEstimate(batch, configuration.billingMode, modelId).maxOutputTokens,
+				temperature: 0.4,
+				response_format: { type: 'json_object' },
+				enable_thinking: false,
+			} as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & { enable_thinking: boolean })) as OpenAI.Chat.Completions.ChatCompletion
+			if (completion.id) requestIds.push(completion.id)
+			if (completion.usage) {
+				usageSeen = true
+				promptTokens += completion.usage.prompt_tokens ?? 0
+				completionTokens += completion.usage.completion_tokens ?? 0
+			}
+			const drafts = sanitizeDrafts(parseModelJson(completion.choices[0]?.message?.content ?? ''), known)
+			onBatch(drafts)
+			generated.push(...drafts)
+		} catch (error) {
+			const reason =
+				error instanceof OpenAI.APIError ? (error.status ? `HTTP ${error.status}` : `连接失败（${error.message}）`) : error instanceof ProfileError ? error.message : '请求状态未知，请核对百炼请求记录'
+			failures.push(`${label}：${reason}`)
+		}
 	}
-	const known = new Set(payload.persons.map((person) => person.name))
-	const generated = sanitizeDrafts(parseModelJson(completion.choices[0]?.message?.content ?? ''), known)
-	const usage = completion.usage
+
+	// ponytail: 固定并发 3 的简单任务池，批次再多也只是排队，够用。
+	let next = 0
+	await Promise.all(
+		Array.from({ length: Math.min(profileBatchConcurrency, batches.length) }, async () => {
+			while (next < batches.length) {
+				const index = next++
+				await run(batches[index], index)
+			}
+		}),
+	)
+	if (!generated.length && failures.length) throw new ProfileError(`人物设定生成失败，未写入任何人物：${failures.join('；')}`, 502)
+	const all = batches.flatMap((batch) => batch.persons.map((person) => person.name))
 	return {
 		generated,
-		missing: [...known].filter((name) => !generated.some((draft) => draft.name === name)),
-		usage: usage ? { promptTokens: usage.prompt_tokens ?? null, completionTokens: usage.completion_tokens ?? null } : null,
-		requestId: completion.id ?? null,
+		missing: all.filter((name) => !generated.some((draft) => draft.name === name)),
+		failures,
+		usage: usageSeen ? { promptTokens, completionTokens } : null,
+		requestIds,
 		estimate,
 	}
 }

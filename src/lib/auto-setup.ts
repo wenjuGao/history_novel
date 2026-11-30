@@ -7,7 +7,7 @@ import { corpusBooksForScope, corpusPersonCandidates, corpusPersonPairs, importC
 import { buildGenerationContext, derivedCandidates, outlineEvidence } from '@/lib/plot-events'
 import { proposalGateReason, stampProposal } from '@/lib/proposal-binding'
 import { assertEvidenceInSource, corpusDocumentIds } from '@/lib/source-text'
-import { generateOutline, OutlineError } from '@/lib/outline-generate'
+import { generateOutline, outlineCapacity, OutlineError } from '@/lib/outline-generate'
 import { MAX_PLAN_CHAPTERS } from '@/lib/plan-limits'
 import { commitPlan, readPlan, sha256, validPlan, type StoryPlan } from '@/lib/story-plan'
 import { db } from '@/lib/db'
@@ -99,7 +99,7 @@ export type AutoSetupInput = {
 	endYear: number
 	region: string
 	characterNames?: string[]
-	plannedChapters?: number
+	plannedChapters?: number | null
 	maxEvents?: number
 }
 
@@ -117,8 +117,11 @@ export async function confirmAndGenerate(projectId: string, input: AutoSetupInpu
 	if (startYear > endYear) throw new Error('起始年份不能晚于结束年份。')
 	const region = typeof input.region === 'string' ? input.region.trim().slice(0, 200) : ''
 	if (!region) throw new Error('请填写地域范围。')
-	const plannedChapters = input.plannedChapters === undefined ? 8 : Number(input.plannedChapters)
-	if (!Number.isInteger(plannedChapters) || plannedChapters < 1 || plannedChapters > MAX_PLAN_CHAPTERS) throw new Error(`计划章节数需为 1 至 ${MAX_PLAN_CHAPTERS} 的整数。`)
+	// 缺省即让模型按已采用事件的内容量评估全书章数；只有作者明确填数时才固定章数。
+	const plannedChapters = input.plannedChapters === undefined || input.plannedChapters === null ? null : Number(input.plannedChapters)
+	if (plannedChapters !== null && (!Number.isInteger(plannedChapters) || plannedChapters < 1 || plannedChapters > MAX_PLAN_CHAPTERS)) {
+		throw new Error(`计划章节数需为 1 至 ${MAX_PLAN_CHAPTERS} 的整数，或留空由模型按内容评估。`)
+	}
 	const maxEvents = Math.min(Math.max(Number(input.maxEvents ?? maxAdoptedEvents) || maxAdoptedEvents, 1), maxAdoptedEvents)
 
 	const steps: AutoSetupStep[] = []
@@ -245,7 +248,8 @@ export async function confirmAndGenerate(projectId: string, input: AutoSetupInpu
 	} else if (hasEvidence) {
 		let skeleton: StoryPlan | null = null
 		try {
-			skeleton = localOutlinePlan(projectId, plannedChapters)
+			// 本地骨架不调模型，按内容评估就是按已采用证据折算的建议章数。
+			skeleton = localOutlinePlan(projectId, plannedChapters ?? outlineCapacity(projectId).suggestedChapters)
 		} catch (error) {
 			planFailed = true
 			steps.push({ key: 'plan', ok: false, detail: error instanceof Error ? error.message : '本地骨架大纲生成失败。' })
@@ -306,7 +310,11 @@ export async function confirmAndGenerate(projectId: string, input: AutoSetupInpu
 					planChapters = generated.plan.chapters.length
 					planSource = 'model'
 					outline.accepted = true
-					steps.push({ key: 'outline', ok: true, detail: `模型大纲 v${committed.version}：${generated.plan.chapters.length} 章` })
+					steps.push({
+						key: 'outline',
+						ok: true,
+						detail: `模型大纲 v${committed.version}：${generated.plannedChapters} 章${generated.chapterBasis ? `（按内容评估：${generated.chapterBasis}）` : ''}`,
+					})
 				} else {
 					steps.push({ key: 'outline', ok: false, detail: `模型大纲未通过校验：${generated.issues.join('；')}；保留本地骨架大纲。` })
 				}
