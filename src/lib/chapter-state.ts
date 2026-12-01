@@ -25,12 +25,15 @@ export type ChapterStateInput = {
 	chapterTitle: string
 	draftInputHash: string
 	specVersion: number | null
+	bodyTail: string
+} & ChapterStoryState
+
+export type ChapterStoryState = {
 	summary: string
 	locations: string[]
 	relations: string[]
 	knowledge: string[]
 	threads: string[]
-	bodyTail: string
 }
 
 type StateRow = {
@@ -89,7 +92,7 @@ export function confirmChapterState(projectId: string, planVersion: number, chap
 			chapter_title = excluded.chapter_title, draft_input_hash = excluded.draft_input_hash, spec_version = excluded.spec_version,
 			summary = excluded.summary, locations_json = excluded.locations_json, relations_json = excluded.relations_json,
 			knowledge_json = excluded.knowledge_json, threads_json = excluded.threads_json, body_tail = excluded.body_tail,
-			status = 'confirmed', stale_reason = NULL, updated_at = excluded.updated_at`,
+			status = 'confirmed', stale_reason = NULL, confirmed_at = excluded.confirmed_at, updated_at = excluded.updated_at`,
 	).run(
 		projectId,
 		planVersion,
@@ -175,10 +178,10 @@ export function storyStateBefore(projectId: string, planVersion: number, ordered
 		view.states.push(entry)
 		const prefix = `${label(index, entry.chapterTitle)}：`
 		if (row.summary.trim()) view.summary.push(`${prefix}${row.summary.trim().slice(0, maxSummaryChars)}`)
-		for (const item of row.locations) if (view.locations.length < maxListItems) view.locations.push(`${prefix}${item}`)
-		for (const item of row.relations) if (view.relations.length < maxListItems) view.relations.push(`${prefix}${item}`)
-		for (const item of row.knowledge) if (view.knowledge.length < maxListItems) view.knowledge.push(`${prefix}${item}`)
-		for (const item of row.threads) if (view.threads.length < maxListItems) view.threads.push(`${prefix}${item}`)
+		view.locations = [...view.locations, ...row.locations.map((item) => `${prefix}${item}`)].slice(-maxListItems)
+		view.relations = [...view.relations, ...row.relations.map((item) => `${prefix}${item}`)].slice(-maxListItems)
+		view.knowledge = [...view.knowledge, ...row.knowledge.map((item) => `${prefix}${item}`)].slice(-maxListItems)
+		view.threads = [...view.threads, ...row.threads.map((item) => `${prefix}${item}`)].slice(-maxListItems)
 	}
 	return view
 }

@@ -131,6 +131,15 @@ export function selectedProposal(projectId: string): PlotProposal | null {
 	return row ? toProposal(row) : null
 }
 
+export function selectedProposalDirection(projectId: string) {
+	const proposal = selectedProposal(projectId)
+	if (!proposal) return null
+	const { slot, revision, title, viewpoint, mainLine, synopsis, conflicts, fiction, evidence } = proposal
+	return { slot, revision, title, viewpoint, mainLine, synopsis, conflicts, fiction, evidence }
+}
+
+export const proposalDirectionInstruction = '以 selectedProposal 的视角、主线、核心冲突与虚构边界组织情节。提案是创作方向，史实以已核定的证据为准。'
+
 function insertProposal(projectId: string, slot: number, revision: number, draft: ProposalDraft, input: string, options: { source: ProposalSource; status: ProposalStatus; modelRequestId: string | null; specVersion: number | null; brief: string }, now: string) {
 	db.prepare(
 		`INSERT INTO plot_proposals
