@@ -49,6 +49,7 @@ export type ChapterDraft = {
 	chapterTitle: string;
 	content: string;
 	metaJson: string | null;
+	inputHash: string;
 	status: "generating" | "draft" | "accepted" | "failed-or-unknown";
 	requestId: string | null;
 	estimatedCostCny: number;
@@ -88,6 +89,11 @@ export type StoryStateEntry = {
 	staleReason: string | null;
 	specVersion: number | null;
 	confirmedAt: string;
+};
+
+type StoryStateConfirmation = {
+	expectedInputHash: string;
+	storyState: Pick<StoryStateEntry, "summary" | "locations" | "relations" | "knowledge" | "threads">;
 };
 
 export type StoryEstimate = {
@@ -203,7 +209,7 @@ type StoryValue = {
 		options?: { retry?: boolean; retryConfirmed?: boolean; regenerate?: boolean; regenerateConfirmed?: boolean },
 	) => Promise<ChapterRequestResult>;
 	saveChapter: (chapterId: string, content: string) => Promise<void>;
-	acceptChapter: (chapterId: string) => Promise<{ ok: boolean; error: string }>;
+	acceptChapter: (chapterId: string, confirmation?: StoryStateConfirmation) => Promise<{ ok: boolean; error: string }>;
 	startQueue: (chapterIds: string[], options?: { autoAccept?: boolean; regenerate?: boolean }) => Promise<void>;
 	stopQueue: () => void;
 	/** REQ-060：逐章重写章纲设定（一次调用一章），结果留在待保存草稿，由作者审阅后保存目录。 */
@@ -538,8 +544,8 @@ export function StoryProvider({
 	);
 
 	const acceptChapter = useCallback(
-		async (chapterId: string) => {
-			const sent = await send("accept", { chapterId });
+		async (chapterId: string, confirmation?: StoryStateConfirmation) => {
+			const sent = await send("accept", { chapterId, ...confirmation });
 			if (!sent.ok) return { ok: false, error: sent.error };
 			await reload();
 			setMessage("本章已接受并固化为故事状态；其后章节已标为待复核，请逐章确认。");

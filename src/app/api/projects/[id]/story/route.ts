@@ -11,7 +11,7 @@ import { storedEvents, buildGenerationContext, chapterCast } from "@/lib/plot-ev
 import { planProposalIssue, proposalGateReason, stampProposal } from "@/lib/proposal-binding";
 import { activeReferenceSpec } from "@/lib/reference-spec";
 import { outlineBlockReason, specGateReason } from "@/lib/outline-generate";
-import { confirmChapterState, invalidateChapterState, listChapterStates, markFollowingChapters, storyStateBefore, type StoryStateView } from "@/lib/chapter-state";
+import { confirmChapterState, invalidateChapterState, listChapterStates, markFollowingChapters, storyStateBefore, type ChapterStoryState, type StoryStateView } from "@/lib/chapter-state";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,14 +49,6 @@ type ChapterMeta = {
   notes?: string;
 };
 
-type ChapterStoryState = {
-  summary: string;
-  locations: string[];
-  relations: string[];
-  knowledge: string[];
-  threads: string[];
-};
-
 const emptyStoryState = (): ChapterStoryState => ({ summary: "", locations: [], relations: [], knowledge: [], threads: [] });
 
 function normalizeStoryState(value: unknown): ChapterStoryState {
@@ -68,6 +60,17 @@ function normalizeStoryState(value: unknown): ChapterStoryState {
       .slice(0, 40);
   const text = (input: unknown) => (typeof input === "string" ? input.trim() : Array.isArray(input) ? input.map((item) => String(item)).join("；") : "");
   return { summary: text(source.summary).slice(0, 4000), locations: toList(source.locations), relations: toList(source.relations), knowledge: toList(source.knowledge), threads: toList(source.threads) };
+}
+
+function authorStoryState(value: unknown): ChapterStoryState | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const state = value as Record<string, unknown>;
+  if (typeof state.summary !== "string" || !state.summary.trim() || state.summary.length > 4000) return null;
+  for (const key of ["locations", "relations", "knowledge", "threads"] as const) {
+    const items = state[key];
+    if (!Array.isArray(items) || items.length > 40 || items.some((item) => typeof item !== "string" || item.length > 1000)) return null;
+  }
+  return normalizeStoryState(state);
 }
 
 const metaHeadingPattern = /^#{1,6}\s*\**\s*(事实依据|虚构说明|待核查问题|写作规格(?:应用)?说明|写作规格)\s*\**\s*[:：]?\s*$/;
@@ -462,10 +465,18 @@ export async function POST(request: NextRequest, context: Context) {
     if (draft.metaJson) {
       try { meta = normalizeMeta(JSON.parse(draft.metaJson)); } catch { meta = null; }
     }
-    const state = meta?.storyState ?? emptyStoryState();
+    const authored = authorStoryState(body.storyState);
+    if (body.storyState !== undefined && !authored) return NextResponse.json({ error: "请填写本章摘要（最多 4,000 字符）；其余各项最多 40 条，每条最多 1,000 字符。" }, { status: 400 });
+    if (authored && body.expectedInputHash !== draft.inputHash) return NextResponse.json({ error: "正文版本已更新，请刷新后重新确认故事状态。" }, { status: 409 });
+    // 手改与恢复已经废弃正文原有的故事状态。旧数据也使用这两种正文指纹。
+    if (!authored && !meta?.storyState.summary && (draft.inputHash === sha256(`manual-edit\n${draft.content}`) || draft.inputHash === sha256(`restored\n${draft.content}`))) {
+      return NextResponse.json({ error: "本章正文已改写或恢复，请到正文页填写故事状态并接受本章。" }, { status: 409 });
+    }
+    const state = authored ?? meta?.storyState ?? emptyStoryState();
+    const metaJson = authored ? JSON.stringify({ ...(meta ?? normalizeMeta(null)), storyState: authored }) : draft.metaJson;
     const now = new Date().toISOString();
     db.transaction(() => {
-      const update = db.prepare("UPDATE chapter_drafts SET status = 'accepted', needs_review = 0, review_reason = NULL, updated_at = ? WHERE project_id = ? AND plan_version = ? AND chapter_id = ? AND status IN ('draft', 'accepted')").run(now, id, row.version, chapterId);
+      const update = db.prepare("UPDATE chapter_drafts SET status = 'accepted', meta_json = ?, needs_review = 0, review_reason = NULL, updated_at = ? WHERE project_id = ? AND plan_version = ? AND chapter_id = ? AND input_hash = ? AND status IN ('draft', 'accepted')").run(metaJson, now, id, row.version, chapterId, draft.inputHash);
       if (update.changes !== 1) throw new Error("本章状态已变化，请刷新后再接受。");
       confirmChapterState(id, row.version, chapterId, {
         chapterTitle: chapter.title,

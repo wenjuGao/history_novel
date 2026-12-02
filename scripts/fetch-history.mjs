@@ -42,7 +42,7 @@ function allowedPageUrl(value) {
 }
 
 function titleFromArticleUrl(url) {
-	return decodeURIComponent(url.pathname.slice('/wiki/'.length))
+	return decodeURIComponent(url.pathname.slice('/wiki/'.length)).replaceAll('_', ' ')
 }
 
 function revisionId($, title) {
@@ -51,7 +51,7 @@ function revisionId($, title) {
 		.get()) {
 		if (!href) continue
 		const url = new URL(href, `https://${host}`)
-		if (decodeURIComponent(url.searchParams.get('title') ?? '') !== title) continue
+		if (url.searchParams.get('title')?.replaceAll('_', ' ') !== title) continue
 		const id = url.searchParams.get('oldid')
 		if (id && /^\d+$/.test(id)) return id
 	}
@@ -114,7 +114,7 @@ function volumePageUrls($, book) {
 		const href = $(node).attr('href') ?? ''
 		let decoded
 		try {
-			decoded = decodeURIComponent(href.split(/[?#]/)[0])
+			decoded = decodeURIComponent(href.split(/[?#]/)[0]).replaceAll('_', ' ')
 		} catch {
 			return
 		}
@@ -359,6 +359,12 @@ async function main() {
 	}
 	await saveJson(path.join(outputRoot, 'report.json'), summary)
 	if (summary.totalFailed > 0) process.exitCode = 1
+	for (const item of results) {
+		if (item.observedVolumeCount === 0) {
+			console.error(`[${item.bookName}] 书目页未识别到卷页，请核对采集地址：${item.indexUrl}`)
+			process.exitCode = 1
+		}
+	}
 }
 
 main().catch((error) => {

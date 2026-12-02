@@ -6,6 +6,7 @@ import { billingMode } from '@/lib/bailian-endpoint.mjs'
 import { adoptedEvidenceEvents, buildGenerationContext, outlineEvidence, outlineEvidenceCap, projectScope } from '@/lib/plot-events'
 import { MAX_PLAN_CHAPTERS, OUTLINE_GROUP_SIZE } from '@/lib/plan-limits'
 import { proposalGateReason, stampProposal } from '@/lib/proposal-binding'
+import { proposalDirectionInstruction, selectedProposalDirection } from '@/lib/plot-proposals'
 import { activeReferenceSpec } from '@/lib/reference-spec'
 import { validPlan, type Chapter, type StoryPlan } from '@/lib/story-plan'
 
@@ -197,6 +198,7 @@ export function outlinePayload(projectId: string, plannedChapters: number | null
 		instructions: '按已采用事件的时间顺序编排章节；每章只承担一个主要冲突，跨事件可合并。',
 		scope: { startYear: scope.startYear, endYear: scope.endYear, regions: scope.regions },
 		plannedChapters,
+		selectedProposal: selectedProposalDirection(projectId),
 		adoptedEvents: adopted,
 		fictionEvents: context.fiction,
 		characters: context.historicalCharacters,
@@ -299,7 +301,7 @@ export function outlineGroupPayload(projectId: string, { plannedChapters, from, 
 		previousChapter: previous
 			? { id: previous.id, title: previous.title, synopsis: previous.synopsis, endingHook: previous.endingHook, historyEvidence: previous.historyEvidence }
 			: null,
-		instructions: `按已采用事件的时间顺序编排章节；每章只承担一个主要冲突，跨事件可合并。${
+		instructions: `${proposalDirectionInstruction}按已采用事件的时间顺序编排章节；每章只承担一个主要冲突，跨事件可合并。${
 			auto
 				? `全书章数由你按内容自行评估：用 contentVolume 的证据条数与年代跨度折算（每章约 ${eventsPerChapter} 条证据、一章只承担一个主要冲突），把结论写入返回 JSON 的 totalChapters（正整数）与 chapterBasis（一句话依据），本次先输出第 ${from} 至 ${to} 章。`
 				: `本次只输出第 ${from} 至 ${to} 章（全书计划 ${plannedChapters} 章，此前已编排 ${accumulated.length} 章），不要输出范围外的章节，也不得重复已有章题。`

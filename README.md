@@ -4,15 +4,16 @@
 
 ## 本地运行
 
-要求 Node.js 20.9 或更新版本。
+Windows、Linux 和 macOS 用户请看 [史稿本地使用手册](docs/user-guide.md)，涵盖依赖安装、启动、古籍入库和常见报错。
+
+要求 Node.js 22 或更新版本。在项目目录执行：
 
 ```sh
-npm install
-cp .env.example .env.local
+npm install --ignore-scripts --no-save --no-audit --no-fund
 npm run dev
 ```
 
-打开 http://127.0.0.1:3000 。本地 API Key 只由服务端读取，禁止添加 `NEXT_PUBLIC_` 前缀。
+看到 `Ready` 后打开 [史稿工作台](http://127.0.0.1:3000)。使用模型时，在左下角「设置」填写百炼 API Key。
 
 ## 百炼模型
 

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useStory, type Chapter, type ChapterBackup, type ChapterDraft, type StoryStateEntry } from "@/components/story-provider";
 import { cn } from "@/lib/utils";
 import { MAX_PLAN_CHAPTERS } from "@/lib/plan-limits";
+import type { ChapterStoryState } from "@/lib/chapter-state";
 
 const READING_SIZES = { cozy: "15px", book: "17px", large: "19px" } as const;
 type ReadingSize = keyof typeof READING_SIZES;
@@ -1125,6 +1127,75 @@ const stateBuckets = [
 	{ key: "threads", label: "未收束伏笔" },
 ] as const;
 
+function ChapterAcceptance({ draft, disabled = false }: { draft: ChapterDraft; disabled?: boolean }) {
+	const story = useStory();
+	const [form, setForm] = useState<{ inputHash: string; summary: string; locations: string; relations: string; knowledge: string; threads: string } | null>(null);
+	const [error, setError] = useState("");
+	const busy = story.busy || story.queueRunning;
+	const action = draft.status === "draft" ? "接受本章" : draft.needsReview ? "复核并接受本章" : "编辑故事状态";
+	function openForm(open: boolean) {
+		if (busy) return;
+		if (!open) { setForm(null); return; }
+		const confirmed = story.data?.storyStates.find((item) => item.chapterId === draft.chapterId && item.draftInputHash === draft.inputHash);
+		let initial: ChapterStoryState | undefined = confirmed;
+		if (!initial && draft.metaJson) {
+			try { initial = (JSON.parse(draft.metaJson) as { storyState?: ChapterStoryState }).storyState; } catch { /* 旧稿元信息无法读取时由作者填写。 */ }
+		}
+		setError("");
+		setForm({
+			inputHash: draft.inputHash,
+			summary: initial?.summary ?? "",
+			locations: initial?.locations?.join("\n") ?? "",
+			relations: initial?.relations?.join("\n") ?? "",
+			knowledge: initial?.knowledge?.join("\n") ?? "",
+			threads: initial?.threads?.join("\n") ?? "",
+		});
+	}
+	async function confirm() {
+		if (!form || busy) return;
+		const lines = (value: string) => value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+		const result = await story.acceptChapter(draft.chapterId, {
+			expectedInputHash: form.inputHash,
+			storyState: { summary: form.summary, locations: lines(form.locations), relations: lines(form.relations), knowledge: lines(form.knowledge), threads: lines(form.threads) },
+		});
+		if (result.ok) setForm(null);
+		else setError(result.error);
+	}
+
+	return (
+		<Dialog open={form !== null} onOpenChange={openForm}>
+			<DialogTrigger asChild>
+				<Button size="sm" variant={draft.status === "draft" ? "default" : "outline"} disabled={busy || disabled}>
+					<Check size={15} /> {action}
+				</Button>
+			</DialogTrigger>
+			<DialogContent className="max-h-[85dvh] overflow-y-auto">
+				<DialogHeader>
+					<DialogTitle>确认本章故事状态</DialogTitle>
+					<DialogDescription>后续章节会使用这里确认的内容。请对照已保存正文填写章节结束时的状态。</DialogDescription>
+				</DialogHeader>
+				{form && (
+					<form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void confirm(); }}>
+						<div className="space-y-1">
+							<Label htmlFor="chapter-state-summary">本章摘要</Label>
+							<Textarea id="chapter-state-summary" required maxLength={4000} value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} />
+						</div>
+						<p className="text-xs text-muted-foreground">以下各项按需填写，每行一条。</p>
+						{stateBuckets.map(({ key, label }) => (
+							<div className="space-y-1" key={key}>
+								<Label htmlFor={`chapter-state-${key}`}>{label}</Label>
+								<Textarea id={`chapter-state-${key}`} rows={2} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
+							</div>
+						))}
+						{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+						<DialogFooter><Button type="submit" disabled={busy || !form.summary.trim()}>确认并接受本章</Button></DialogFooter>
+					</form>
+				)}
+			</DialogContent>
+		</Dialog>
+	);
+}
+
 function StateEntry({ entry }: { entry: StoryStateEntry }) {
 	return (
 		<li className="flex flex-col gap-1.5 border-t border-border pt-2 first:border-t-0 first:pt-0">
@@ -1305,10 +1376,11 @@ function ReadingPane({
 			) : (
 				<div className="flex flex-col gap-3">
 					{draft.status === "accepted" && (
-						<div className="flex items-center gap-2">
+						<div className="flex flex-wrap items-center gap-2">
 							<Button variant="outline" size="sm" disabled={story.busy || story.hasRunningChapter || story.queueRunning} onClick={() => setRevising(true)}>
 								<PencilLine size={15} /> 改写已接受正文
 							</Button>
+							<ChapterAcceptance key={chapter.id} draft={draft} />
 							<p className="text-[11px] leading-relaxed text-muted-foreground">改写后本章退回待审阅，其后章节标为待复核；已写文本不会被自动重写或删除。</p>
 						</div>
 					)}
@@ -1418,9 +1490,8 @@ function DraftEditor({ chapterId, size }: { chapterId: string; size: ReadingSize
 				<Button variant="outline" size="sm" disabled={story.busy || story.queueRunning} onClick={() => void story.saveChapter(chapterId, value)}>
 					<Save size={15} /> 保存修改
 				</Button>
-				<Button size="sm" disabled={story.busy || story.queueRunning} onClick={() => void story.acceptChapter(chapterId)}>
-					<Check size={15} /> 接受本章
-				</Button>
+				{draft?.status === "draft" && <ChapterAcceptance key={chapterId} draft={draft} disabled={value !== draft.content} />}
+				{draft && value !== draft.content && <span className="text-[11px] text-muted-foreground">保存正文后可以确认故事状态。</span>}
 				{story.queueRunning && (
 					<span role="status" className="text-[11px] leading-relaxed text-muted-foreground">
 						批量队列进行中，本页暂不修改草稿或接受章节；队列停下后再人工处理。
