@@ -2,6 +2,7 @@ import { billingMode } from "@/lib/bailian-endpoint.mjs";
 import { BAILIAN_MODELS, getBailianConfiguration } from "@/lib/bailian";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { db } from "@/lib/db";
 import { listProjects, resolveProjectEntry } from "@/lib/projects";
 import { OverviewHome, type CorpusRow, type ModelInfo, type WorkSummary } from "@/components/overview-home";
 
@@ -23,6 +24,17 @@ const modelCatalog = Object.entries(BAILIAN_MODELS).map(([id, model]) => ({
 const defaultBaseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1";
 
 async function getCorpusCatalog(): Promise<{ rows: CorpusRow[]; pendingBooks: string[] }> {
+	const local = db.prepare(`SELECT book_id AS id, name, volume_count AS volumes, start_year AS startYear, end_year AS endYear
+		FROM corpus_book WHERE book_id IN ('qingshi', 'republic-1912-1949') ORDER BY start_year`)
+		.all() as Array<{ id: string; name: string; volumes: number; startYear: number; endYear: number }>;
+	const indexedRows: CorpusRow[] = local.map((book) => ({
+		title: book.name,
+		icon: "histories",
+		bookCount: 1,
+		detail: `${book.startYear}—${book.endYear} · ${book.volumes} ${book.id === "qingshi" ? "卷" : "篇"}原文`,
+		label: "已入库",
+		complete: true,
+	}));
 	try {
 		const dataRoot = path.join(process.cwd(), "data");
 		const [catalogText, reportText] = await Promise.all([
@@ -43,11 +55,10 @@ async function getCorpusCatalog(): Promise<{ rows: CorpusRow[]; pendingBooks: st
 			}>;
 		};
 		const statuses = new Map(report.books.map((status) => [status.bookId, status]));
-		// 挂号待抓的书（清史稿、续资治通鉴）不进采集统计，只在目录下方列名；抓到后报告里有它就自动消失。
-		const pendingBooks = (catalog.pendingBooks ?? []).filter((item) => !statuses.has(item.id)).map((item) => `《${item.name}》`);
+		const pendingBooks = (catalog.pendingBooks ?? []).filter((item) => !statuses.has(item.id) && !local.some((book) => book.id === item.id)).map((item) => `《${item.name}》`);
 
 		return {
-			rows: books.map((book) => {
+			rows: [...books.map((book) => {
 				const sourceBooks = catalog.books.filter((item) => (book.group === "histories" ? item.category === "二十四史" : item.id === "zizhitongjian"));
 				const expected = sourceBooks.reduce((sum, item) => sum + item.expectedPageCount, 0);
 				const pages = sourceBooks.reduce((sum, item) => sum + (statuses.get(item.id)?.collectedPageCount ?? 0), 0);
@@ -68,19 +79,19 @@ async function getCorpusCatalog(): Promise<{ rows: CorpusRow[]; pendingBooks: st
 					label,
 					complete,
 				};
-			}),
+			}), ...indexedRows],
 			pendingBooks,
 		};
 	} catch {
 		return {
-			rows: books.map((book) => ({
+			rows: [...books.map((book) => ({
 				title: book.title,
 				icon: book.icon,
 				bookCount: book.bookCount,
 				detail: `${book.summary} · 进度未知`,
 				label: "状态未知",
 				complete: false,
-			})),
+			})), ...indexedRows],
 			pendingBooks: [],
 		};
 	}

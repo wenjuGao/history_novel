@@ -5,8 +5,10 @@ build/
 coverage/
 .env*
 !.env.example
-data/local/
+/data/*
+!/data/catalog/
 *.log
 .DS_Store
 .next-test/
 scripts/.cache/
+.data/

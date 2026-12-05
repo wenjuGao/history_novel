@@ -3,19 +3,86 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 
 import { corpusBooks, astronomicalYear } from './corpus-books.mjs'
+import { indexedCorpusBooks, pinProjectCorpus } from './corpus-projects.mjs'
+
+const qing = { id: 'qingshi', name: '清史稿', title: '清史稿', category: '清代史料', startYear: 1616, endYear: 1911 }
+const republic = { id: 'republic-1912-1949', name: '民国史料选编', title: '民国史料选编', category: '民国史料', startYear: 1912, endYear: 1949 }
 
 export function corpusReportSha256(raw) {
 	return createHash('sha256').update(raw, 'utf8').digest('hex')
 }
 
-// Streams the local Wikisource snapshots into corpus_book/corpus_volume.
+async function readOptionalReport(file) {
+	try {
+		return await readFile(file, 'utf8')
+	} catch (error) {
+		if (error.code === 'ENOENT') return null
+		throw error
+	}
+}
+
+async function republicPages(directory, manifest, indexedAt) {
+	if (!Array.isArray(manifest.documents) || manifest.documents.length !== manifest.collected) {
+		throw new Error('民国史料清单的入库篇数与文件记录不一致。')
+	}
+	const pages = []
+	for (const record of manifest.documents) {
+		const file = path.resolve(directory, record.file)
+		const relative = path.relative(directory, file)
+		if (!relative.startsWith(`原文${path.sep}`)) throw new Error(`民国史料 ${record.id} 的文件不在原文目录内。`)
+		const raw = await readFile(file, 'utf8')
+		if (corpusReportSha256(raw) !== record.textFileSha256) {
+			throw new Error(`民国史料 ${record.id} 的原文校验失败：${record.file}`)
+		}
+		const [title, source, license, ...paragraphs] = raw.split(/\r?\n\r?\n/)
+		const body = paragraphs.join('\n\n').trim()
+		if (title !== `# ${record.title}` || !source?.includes(record.sourceRevisionUrl) || !license || !body ||
+			new URL(record.sourceUrl).origin !== 'https://zh.wikisource.org' || !/^\d+$/.test(record.oldid)) {
+			throw new Error(`民国史料 ${record.id} 缺少有效的正文或维基文库版本来源。`)
+		}
+		pages.push({
+			book_id: republic.id,
+			volume_name: record.title,
+			page_key: record.id,
+			source_url: record.sourceUrl,
+			oldid: String(record.oldid),
+			text: body,
+			text_length: body.length,
+			text_sha256: corpusReportSha256(body),
+			raw_html_sha256: record.htmlSha256,
+			collected_at: record.retrievedAt,
+			indexed_at: indexedAt,
+		})
+	}
+	return pages
+}
+
+// 将维基文库快照及本地补充原文录入共享语料库。
 // Rows whose stored text hash already matches are left untouched so citations stay stable across re-runs.
 export async function indexCorpus(database, { corpusRoot, onBook } = {}) {
 	const reportRaw = await readFile(path.join(corpusRoot, 'report.json'), 'utf8')
-	const reportHash = corpusReportSha256(reportRaw)
+	const qingRaw = await readOptionalReport(path.join(corpusRoot, qing.id, 'status.json'))
+	const republicRoot = path.resolve(corpusRoot, '..', republic.id)
+	const republicRaw = await readOptionalReport(path.join(republicRoot, 'manifest.json'))
 	const report = JSON.parse(reportRaw)
 	const statusById = new Map((report.books ?? []).map((book) => [book.bookId, book]))
+	const books = [...corpusBooks]
+	const defaultReportHash = corpusReportSha256(reportRaw)
+	const sourceHashes = new Map()
+	if (qingRaw !== null) {
+		books.push(qing)
+		statusById.set(qing.id, JSON.parse(qingRaw))
+		sourceHashes.set(qing.id, corpusReportSha256(qingRaw))
+	}
 	const indexedAt = new Date().toISOString()
+	const republicManifest = republicRaw === null ? null : JSON.parse(republicRaw)
+	const republicVolumes = republicManifest ? await republicPages(republicRoot, republicManifest, indexedAt) : []
+	if (republicVolumes.length) {
+		books.push(republic)
+		statusById.set(republic.id, { complete: republicManifest.collected === republicManifest.expected })
+		sourceHashes.set(republic.id, corpusReportSha256(republicRaw))
+	}
+	const reportHash = corpusReportSha256([reportRaw, qingRaw, republicRaw].filter((value) => value !== null).join('\u0000'))
 	const summary = { reportSha256: reportHash, books: 0, volumes: 0, added: 0, updated: 0, unchanged: 0, characters: 0, missing: [] }
 
 	const insertBook = database.prepare(
@@ -34,18 +101,22 @@ export async function indexCorpus(database, { corpusRoot, onBook } = {}) {
 			indexed_at = excluded.indexed_at`,
 	)
 
-	for (const book of corpusBooks) {
+	for (const book of books) {
 		const directory = path.join(corpusRoot, book.id, 'pages')
-		let names
-		try {
-			names = (await readdir(directory)).filter((name) => name.endsWith('.json'))
-		} catch {
-			summary.missing.push(`${book.name}：缺少卷页快照目录，请先执行 npm run corpus:fetch`)
-			continue
+		let names = []
+		if (book.id !== republic.id) {
+			try {
+				names = (await readdir(directory)).filter((name) => name.endsWith('.json'))
+			} catch (error) {
+				if (error.code !== 'ENOENT') throw error
+				const flag = book.id === qing.id ? ' -- --book qingshi' : ''
+				summary.missing.push(`${book.name}：缺少卷页快照目录，请先执行 npm run corpus:fetch${flag}`)
+				continue
+			}
 		}
 
 		// better-sqlite3 transactions cannot await, so the page records are loaded first and written in one batch.
-		const pages = []
+		const pages = book.id === republic.id ? republicVolumes : []
 		for (const name of names) {
 			const record = JSON.parse(await readFile(path.join(directory, name), 'utf8'))
 			if (typeof record.text !== 'string' || !record.text.trim() || typeof record.volumeName !== 'string') continue
@@ -80,7 +151,7 @@ export async function indexCorpus(database, { corpusRoot, onBook } = {}) {
 				volume_count: pages.length,
 				page_count: status?.collectedPageCount ?? pages.length,
 				complete: status && status.complete ? 1 : 0,
-				report_sha256: reportHash,
+				report_sha256: sourceHashes.get(book.id) ?? defaultReportHash,
 				indexed_at: indexedAt,
 			})
 			for (const page of pages) {
@@ -104,12 +175,19 @@ export async function indexCorpus(database, { corpusRoot, onBook } = {}) {
 		onBook?.(book, pages.length, { added, updated, unchanged })
 	}
 
-	database
-		.prepare(
+	database.transaction(() => {
+		const indexedBooks = indexedCorpusBooks(database)
+		const { rows } = database.prepare('SELECT count(*) AS rows FROM corpus_volume').get()
+		database.prepare(
 			`INSERT INTO corpus_state(kind, sha256, rows, built_at, notes) VALUES ('corpus', ?, ?, ?, ?)
 			 ON CONFLICT(kind) DO UPDATE SET sha256 = excluded.sha256, rows = excluded.rows, built_at = excluded.built_at, notes = excluded.notes`,
-		)
-		.run(reportHash, summary.volumes, indexedAt, JSON.stringify({ books: summary.books, missing: summary.missing }))
+		).run(reportHash, rows, indexedAt, JSON.stringify({ books: indexedBooks.length, missing: summary.missing }))
+		if (rows) {
+			for (const { id } of database.prepare('SELECT id FROM projects').all()) {
+				pinProjectCorpus(database, id, indexedBooks, reportHash, indexedAt, false)
+			}
+		}
+	})()
 	return summary
 }
 
