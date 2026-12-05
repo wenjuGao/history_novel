@@ -13,6 +13,8 @@ npm install --ignore-scripts --no-save --no-audit --no-fund
 npm run dev
 ```
 
+也可以用快捷脚本启动。Windows PowerShell 执行 `.\dev.ps1`，Linux 和 macOS 都执行 `sh ./dev.sh`。需要指定端口时，在命令末尾加 `--port 3100`。
+
 看到 `Ready` 后打开 [史稿工作台](http://127.0.0.1:3000)。使用模型时，在左下角「设置」填写百炼 API Key。
 
 ## 百炼模型
