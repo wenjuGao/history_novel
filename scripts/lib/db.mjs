@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3'
+import * as sqliteVec from 'sqlite-vec'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -13,6 +14,8 @@ export function openDatabase() {
 	const dataDirectory = process.env.HISTORY_DATA_DIR || path.join(root, 'data', 'local')
 	mkdirSync(dataDirectory, { recursive: true, mode: 0o700 })
 	const database = new Database(path.join(dataDirectory, 'workspace.sqlite'))
+	// 与服务端一致：015-vector.sql 的 vec0 表需要扩展先注册。
+	sqliteVec.load(database)
 	database.pragma('journal_mode = WAL')
 	database.pragma('foreign_keys = ON')
 	for (const file of readdirSync(migrationDirectory).filter((name) => name.endsWith('.sql')).sort()) {

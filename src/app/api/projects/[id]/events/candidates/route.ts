@@ -28,7 +28,7 @@ export async function GET(request: NextRequest, context: Context) {
 		const value = Number(params.get(name))
 		return Number.isInteger(value) && value !== 0 ? historicalToAstronomical(value) : null
 	}
-	const result = corpusEventCandidates(id, {
+	const result = await corpusEventCandidates(id, {
 		startYear: historicalToAstronomical(start),
 		endYear: historicalToAstronomical(end),
 		limit,
@@ -41,6 +41,7 @@ export async function GET(request: NextRequest, context: Context) {
 		bandTo: band('bandTo'),
 		person: params.get('person')?.trim() || null,
 		withNetwork: flag('network'),
+		semantic: params.get('semantic')?.trim() || null,
 	})
 	// 密度带、缎带与弧图里的年份一律保持天文纪年，跟 candidates 一致，由界面显示时转换。
 	return NextResponse.json(result, { headers: { 'cache-control': 'no-store' } })
