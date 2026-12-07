@@ -1,6 +1,7 @@
 import 'server-only'
 
 import Database from 'better-sqlite3'
+import * as sqliteVec from 'sqlite-vec'
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { applyAddedColumns } from './schema-columns.mjs'
@@ -16,6 +17,8 @@ function initializeDatabase() {
 	mkdirSync(dataDirectory, { recursive: true, mode: 0o700 })
 
 	const database = new Database(path.join(dataDirectory, 'workspace.sqlite'))
+	// vec0 虚拟表由扩展注册，必须在执行 015-vector.sql 之前加载。
+	sqliteVec.load(database)
 	database.pragma('journal_mode = WAL')
 	database.pragma('foreign_keys = ON')
 	// 写锁竞争（BEGIN IMMEDIATE 与后台流式任务并发）先等待而不是直接抛 SQLITE_BUSY。
@@ -37,6 +40,7 @@ function ensureSchema(database: Database.Database) {
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/012-draft-backups.sql'), 'utf8'))
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/013-corpus-years.sql'), 'utf8'))
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/014-proposal-window.sql'), 'utf8'))
+	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/015-vector.sql'), 'utf8'))
 	applyAddedColumns(database)
 	applyEvidenceReviewMigration(database)
 	applyApprovalLimitsMigration(database)

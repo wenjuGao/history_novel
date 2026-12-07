@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { db } from '@/lib/db'
+import { searchCorpusEntries } from '@/lib/corpus-search'
 import { corpusBooksOverlappingScope, corpusDocumentIds, pinCorpus } from '@/lib/source-text'
 import { corpusBooksForScope, corpusPersonPairs } from '@/lib/corpus-persons'
 import { yearsCoverage, yearsIndexReady } from '@/lib/person-years'
@@ -45,6 +46,8 @@ export type CorpusEventCandidate = {
 	/** 该项目已采用同一记事生成的事件，列表里标「已采用」并禁止重复写入。 */
 	adopted: boolean
 	score: number
+	/** 仅 semantic 检索时给出：RRF 融合名次换算的相关度，只用于排序，不作为证据。 */
+	semanticScore?: number
 }
 
 export type CorpusEventResult = {
@@ -126,6 +129,8 @@ export type CorpusEventQuery = {
 	person?: string | null
 	/** 关系弧图数据量不小，只在面板展开时请求。 */
 	withNetwork?: boolean
+	/** 按题意找史料：向量 + FTS5 混合召回的查询词；不传时保持原有的年代排序。 */
+	semantic?: string | null
 }
 
 /** 弧图一次最多带出的人物：再多线就糊成一团，超出部分只计入 hidden 并提示收窄区间。 */
@@ -192,7 +197,7 @@ function gapNote(startYear: number, endYear: number, years: number[]): string {
 	return ''
 }
 
-export function corpusEventCandidates(projectId: string, query: CorpusEventQuery): CorpusEventResult {
+export async function corpusEventCandidates(projectId: string, query: CorpusEventQuery): Promise<CorpusEventResult> {
 	const {
 		startYear,
 		endYear,
@@ -283,6 +288,17 @@ export function corpusEventCandidates(projectId: string, query: CorpusEventQuery
 		name: string | null
 	}>
 
+	// 语义召回是可选增强：不传 semantic 时完全保持原有年代排序；向量只是候选，证据仍逐字校验。
+	const semanticQuery = query.semantic?.trim() ?? ''
+	const semanticScores = semanticQuery
+		? new Map(
+				(await searchCorpusEntries(semanticQuery, { bookIds, fromYear: scanFrom, toYear: scanTo, k: 60, limit: 200 })).map((hit) => [
+					hit.entryKey,
+					hit.score,
+				]),
+			)
+		: null
+
 	const documentIds = new Map(corpusDocumentIds(projectId, bookIds).map((row) => [row.bookId, row.id]))
 	const grouped = new Map<string, { row: (typeof rows)[number]; names: Set<string> }>()
 	for (const row of rows) {
@@ -343,6 +359,7 @@ export function corpusEventCandidates(projectId: string, query: CorpusEventQuery
 			hasDeath: row.hasDeath === 1,
 			adopted: claimed.has(`corpus:${key}`),
 			score,
+			semanticScore: semanticScores?.get(key),
 		})
 	}
 
@@ -366,7 +383,14 @@ export function corpusEventCandidates(projectId: string, query: CorpusEventQuery
 	if (onlySelectedPeople) pool = pool.filter((item) => item.names.some((name) => selectedDisplay.has(name)))
 	if (person) pool = pool.filter((item) => item.names.includes(person))
 
-	const filtered = pool.slice().sort((a, b) => a.year - b.year || b.score - a.score || b.text.length - a.text.length)
+	// 传了 semantic 时相关度优先、年代次之；默认仍按年代优先，界面行为不变。
+	const filtered = pool
+		.slice()
+		.sort((a, b) =>
+			semanticScores
+				? (b.semanticScore ?? 0) - (a.semanticScore ?? 0) || a.year - b.year || b.score - a.score || b.text.length - a.text.length
+				: a.year - b.year || b.score - a.score || b.text.length - a.text.length,
+		)
 	const rawWindow = raw.filter((item) => item.year >= startYear && item.year <= endYear)
 	return {
 		ready,
