@@ -2,7 +2,7 @@ import 'server-only'
 
 import { db } from '@/lib/db'
 import { searchCorpusEntries } from '@/lib/corpus-search'
-import { corpusDocumentIds, pinCorpus } from '@/lib/source-text'
+import { corpusBooksOverlappingScope, corpusDocumentIds, pinCorpus } from '@/lib/source-text'
 import { corpusBooksForScope, corpusPersonPairs } from '@/lib/corpus-persons'
 import { yearsCoverage, yearsIndexReady } from '@/lib/person-years'
 import { astronomicalToHistorical } from './history-time'
@@ -175,15 +175,13 @@ function isTimeClause(part: string) {
 	return part.length <= 10 && /[时后日际]$/.test(part)
 }
 
-/** 1644 年以后本机没有可用的共享古籍：说清缺哪一段、下一步做什么，比只说「没有数据」有用。 */
-function missingTailLines(endYear: number): string[] {
-	const lines: string[] = []
-	if (endYear > 1644) lines.push('清代史料（《续资治通鉴》960—1368、《清史稿》1616—1911）已在书目里挂号但尚未抓取，等有网络时分别执行 npm run corpus:fetch -- --book xuzizhitongjian 与 --book qingshi 补抓。')
-	if (endYear >= 1912) lines.push('1912—1949 没有可合规抓取的古籍原文，请到第 03 步上传资料并导入。')
-	return lines
+function manualEvidenceHint(startYear: number, endYear: number): string {
+	const sources = corpusBooksOverlappingScope(startYear, endYear)
+	return sources.length
+		? '可在共享史料库查阅原文，再手工新增事件。'
+		: '可上传相关原文，再手工新增事件。'
 }
 
-/** 区间里整段查不到记事，多半是本机缺书而不是当时没有事；说清楚缺哪一段，作者才知道要手工补。 */
 function gapNote(startYear: number, endYear: number, years: number[]): string {
 	let last = -Infinity
 	let first = Infinity
@@ -191,13 +189,11 @@ function gapNote(startYear: number, endYear: number, years: number[]): string {
 		if (year > last) last = year
 		if (year < first) first = year
 	}
-	if (!years.length) return `本区间（${startYear}—${endYear}）本机没有已定年的记事，请手工新增。${missingTailLines(endYear).join('')}`
+	if (!years.length) return `本区间（${startYear}—${endYear}）本机没有已定年的记事。${manualEvidenceHint(startYear, endYear)}`
 	if (last <= endYear - 10) {
-		const lines = [`本机已定年记事止于 ${last} 年，${last + 1}—${endYear} 这一段暂无共享史料。`]
-		lines.push(...missingTailLines(endYear))
-		return lines.join('')
+		return `本机已定年记事止于 ${last} 年。${manualEvidenceHint(last + 1, endYear)}`
 	}
-	if (first >= startYear + 10) return `本机已定年记事自 ${first} 年起，${startYear}—${first - 1} 这一段暂无共享史料，该段请手工新增事件。`
+	if (first >= startYear + 10) return `本机已定年记事自 ${first} 年起。${manualEvidenceHint(startYear, first - 1)}`
 	return ''
 }
 
@@ -251,7 +247,7 @@ export async function corpusEventCandidates(projectId: string, query: CorpusEven
 		return {
 			...empty,
 			people: selectedNames.size,
-			note: `已定年史料覆盖 ${coverage.from} 至 ${coverage.to} 年，当前区间之外请手工新增。${missingTailLines(endYear).join('')}`,
+			note: `已定年史料覆盖 ${coverage.from} 至 ${coverage.to} 年，当前区间暂无定年记事。${manualEvidenceHint(startYear, endYear)}`,
 		}
 	}
 
@@ -259,12 +255,9 @@ export async function corpusEventCandidates(projectId: string, query: CorpusEven
 	const books = corpusBooksForScope(projectId)
 	const bookIds = books.map((book) => book.id)
 	if (!bookIds.length) {
-		const tail = missingTailLines(endYear).join('')
 		return {
 			...empty,
-			note: tail
-				? `本机已入库的古籍与该时间阶段没有相交的书目。${tail}`
-				: '本机没有与该时间阶段相交的古籍，请先执行 npm run corpus:index 与 npm run corpus:persons。',
+			note: '共享史料库暂无与作品年代相交的书目。可运行 npm run corpus:index 入库本机原文，或上传相关史料后手工新增事件。',
 		}
 	}
 	const placeholders = bookIds.map(() => '?').join(',')

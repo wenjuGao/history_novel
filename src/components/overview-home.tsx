@@ -15,7 +15,7 @@ export type CorpusRow = {
 	label: string;
 	complete: boolean;
 	icon: "histories" | "chronicle";
-	/** 该组在默认史料目录里的部数，徽标上的总数由它加出来，不写死。 */
+	/** 该组在史料目录里的部数。 */
 	bookCount: number;
 };
 
@@ -168,11 +168,11 @@ export function OverviewHome({
 				<div className="grid gap-6 lg:grid-cols-2">
 					<section className="flex flex-col gap-3">
 						<header className="flex items-center justify-between gap-3">
-							<h2 className="font-serif text-[16px] text-foreground">默认史料目录</h2>
+							<h2 className="font-serif text-[16px] text-foreground">本机史料目录</h2>
 							<Badge variant="outline">{corpus.reduce((sum, row) => sum + row.bookCount, 0)} 部</Badge>
 						</header>
 						<p className="text-[12px] leading-relaxed text-muted-foreground">
-							原文采集进度与事实核定分开显示；完成采集不等于已核定史实。
+							显示默认书目的采集进度，以及补充史料的入库数量。
 						</p>
 						<ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-surface">
 							{corpus.map((row) => {
@@ -193,8 +193,7 @@ export function OverviewHome({
 						</ul>
 						<p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
 							<Database size={13} className="mt-0.5 shrink-0" />
-							包含《史记》与《资治通鉴》；状态来自本地逐书采集报告。
-							{pendingBooks.length > 0 && <>另已挂号待抓取：{pendingBooks.join('、')}。</>}
+							{pendingBooks.length > 0 ? <>待采集或入库：{pendingBooks.join('、')}。</> : "已入库的史料可供所有作品查阅。"}
 						</p>
 					</section>
 

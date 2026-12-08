@@ -13,6 +13,8 @@ npm install --ignore-scripts --no-save --no-audit --no-fund
 npm run dev
 ```
 
+也可以用快捷脚本启动。Windows PowerShell 执行 `.\dev.ps1`，Linux 和 macOS 都执行 `sh ./dev.sh`。需要指定端口时，在命令末尾加 `--port 3100`。
+
 看到 `Ready` 后打开 [史稿工作台](http://127.0.0.1:3000)。使用模型时，在左下角「设置」填写百炼 API Key。
 
 ## 百炼模型
@@ -99,10 +101,10 @@ Token Plan 返回 Token 用量会持久化，不能据按量价格换算套餐 C
 
 ## 本机古籍固定、史料人物索引与确认后自动生成（2026-11-15）
 
-已采集的 25 部 / 3,563 卷维基文库原文要先入库并固定到项目，才能作为史料证据的唯一来源；下列命令均在离线状态下执行，不产生模型调用：
+维基文库原文与本机补充史料需先入库才能作为共享证据。初始化自动把已入库的书目关联到作品，已有引用保留。下列命令可离线执行，不产生模型调用：
 
 ```sh
-npm run corpus:index            # data/local/corpus/wikisource -> corpus_book/corpus_volume（可重复执行，按哈希跳过）
+npm run corpus:index            # 默认书目和本机补充原文入库，关联到作品（可重复执行）
 npm run corpus:persons          # 逐卷抽取人名与同段共现 -> corpus_person/corpus_person_edge（零 Token）
 npm run corpus:eras             # 年号→公元对照表（整理表＋通鉴标题派生＋五道校验）-> data/catalog/reign-eras.json
 npm run corpus:years            # 逐卷解析年纪与干支 -> corpus_entry/corpus_entry_person/corpus_person_profile（零 Token）
@@ -113,7 +115,12 @@ npm run refs:register           # 登记已转换的参考小说卷与抽象写�
 
 `corpus:years` 产出两份只读索引：`corpus_entry`／`corpus_entry_person` 是带天文纪年的记事条目（现为《资治通鉴》加宋辽金元明五史，覆盖前 402—1645 年），`corpus_person_profile` 是从记事里锚定出的生卒与活动年份、年份跨度与主要事迹。记事中「某某卒／殁／死／诛／及于难／殒于位」视为卒年锚点，「年若干」反推生年，「弱冠／三十许」只给活动年份。同名异人不做消歧，年份跨度超过 90 年或只有单次提及的档案标记为不可信、不进确定候选。
 
-1644 年以后本机暂无共享古籍原文：《续资治通鉴》（960—1368）与《清史稿》（1616—1911）已在 `data/catalog/history-books.json` 的 `pendingBooks` 挂号，等有网络时段再抓；1912—1949 的民国没有可合规抓取的古籍原文，走第 03 步私有文档上传补充。事件候选区遇到整段空白会说明缺的是哪一段。
+`corpus:index` 会自动读取两套本机补充原文：
+
+- 《清史稿》（1616—1911）读取 `data/local/corpus/wikisource/qingshi/` 的采集状态和卷页快照，可用 `npm run corpus:fetch -- --book qingshi` 单独采集。
+- 民国史料选编（1912—1949）读取 `data/local/corpus/republic-1912-1949/manifest.json` 和该清单登记的 `原文/` Markdown 文件，保留每篇原文的维基文库出处与版本号。
+
+补充原文入库后可在史料库查阅，也可用于手工新增史实和校验引文。影印 PDF 与按年自动推荐事件仍需独立处理。
 
 ```sh
 npm run corpus:modern           # corpus_entry 的文言记事逐条今译 -> text_modern（调用 qwen3.8-flash，非离线）

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { createHash, randomUUID } from 'node:crypto'
+import { indexedCorpusBooks, pinProjectCorpus } from '@/lib/corpus-projects.mjs'
 import { db } from '@/lib/db'
 
 // 本地古籍语料即项目的固定历史资料：documents 里为每部书保留一行「空正文 + corpus_ref」，
@@ -22,10 +22,6 @@ export type HistorySource = {
 	endYear: number | null
 }
 
-function hash(...parts: string[]) {
-	return createHash('sha256').update(parts.join('\u0000'), 'utf8').digest('hex')
-}
-
 export function corpusReady() {
 	const row = db.prepare("SELECT sha256, rows FROM corpus_state WHERE kind = 'corpus'").get() as { sha256: string; rows: number } | undefined
 	return row && row.rows > 0 ? row : null
@@ -35,35 +31,9 @@ export function corpusReady() {
 export function pinCorpus(projectId: string) {
 	const state = corpusReady()
 	if (!state) throw new Error('本机古籍语料尚未入库，请先执行 npm run corpus:index。')
-	const books = db
-		.prepare('SELECT book_id AS id, name, volume_count AS volumes, start_year AS startYear, end_year AS endYear FROM corpus_book ORDER BY start_year')
-		.all() as CorpusPinning['books']
+	const books = indexedCorpusBooks(db) as CorpusPinning['books']
 	if (!books.length) throw new Error('本机古籍语料尚未入库，请先执行 npm run corpus:index。')
-	const now = new Date().toISOString()
-	const reportSha256 = state.sha256
-	db.transaction(() => {
-		db.prepare(
-			`INSERT INTO project_corpus(project_id, report_sha256, books_json, pinned_at, updated_at) VALUES (?, ?, ?, ?, ?)
-			 ON CONFLICT(project_id) DO UPDATE SET report_sha256 = excluded.report_sha256, books_json = excluded.books_json, updated_at = excluded.updated_at`,
-		).run(projectId, reportSha256, JSON.stringify(books), now, now)
-		for (const book of books) insertCorpusDocument(projectId, book.id, book.name, reportSha256, now)
-	})()
-	return { reportSha256, books, pinnedAt: now, updatedAt: now } satisfies CorpusPinning
-}
-
-function insertCorpusDocument(projectId: string, bookId: string, name: string, reportSha256: string, now: string) {
-	const existing = db.prepare('SELECT id FROM documents WHERE project_id = ? AND category = ? AND corpus_ref = ?').get(projectId, 'history', bookId) as
-		| { id: string }
-		| undefined
-	if (existing) {
-		db.prepare('UPDATE documents SET title = ?, sha256 = ? WHERE id = ?').run(name, hash('corpus', projectId, bookId, reportSha256), existing.id)
-		return existing.id
-	}
-	const id = randomUUID()
-	db.prepare(
-		`INSERT INTO documents(id, project_id, category, title, filename, sha256, content, created_at, corpus_ref) VALUES (?, ?, 'history', ?, '', ?, '', ?, ?)`,
-	).run(id, projectId, name, hash('corpus', projectId, bookId, reportSha256), now, bookId)
-	return id
+	return pinProjectCorpus(db, projectId, books, state.sha256, new Date().toISOString(), true) as CorpusPinning
 }
 
 export function corpusPinning(projectId: string): CorpusPinning | null {
