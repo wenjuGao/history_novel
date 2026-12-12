@@ -4,13 +4,12 @@ import { billingMode } from '@/lib/bailian-endpoint.mjs'
 import { localOutlinePlan } from '@/lib/auto-setup'
 import { db } from '@/lib/db'
 import { isLoopbackRequest, isSameOriginLoopback } from '@/lib/security'
-import { buildGenerationContext, outlineEvidence, projectScope } from '@/lib/plot-events'
+import { buildGenerationContext, outlineEvidence, projectScope, readVolumes } from '@/lib/plot-events'
 import { planProposalIssue, proposalGateReason, stampProposal } from '@/lib/proposal-binding'
 import { activeReferenceSpec } from '@/lib/reference-spec'
 import { commitPlan, parsePlan, PlanVersionError, readPlan, sha256, validPlan, type Chapter } from '@/lib/story-plan'
 import { MAX_PLAN_CHAPTERS } from '@/lib/plan-limits'
 import {
-	capacityBlockReason,
 	generateOutline,
 	generateOutlineGroup,
 	mergeOutlinePlan,
@@ -53,10 +52,10 @@ export async function GET(request: NextRequest, context: Context) {
 			// 提案类拦截是「可绕过补齐」的：界面保留重新生成入口与跳转，范围/证据/规格类拦截才整块收起操作区。
 			proposalBlocked: Boolean(proposalGateReason(id)),
 			scope: projectScope(id),
-			// 证据容量：界面在点「生成」之前就能看出「计划章数撑不起」，而不是跑到最后一组才整本作废。
 			capacity: outlineCapacity(id),
+			volumes: readVolumes(id),
 			evidence,
-			generationContext: evidence.length ? buildGenerationContext(id) : null,
+			generationContext: buildGenerationContext(id),
 			model: configuration?.writingModel ?? outlineModelId,
 			billingMode: mode,
 			configured: Boolean(configuration),
@@ -91,8 +90,9 @@ export async function POST(request: NextRequest, context: Context) {
 	if (blocked) return NextResponse.json({ error: blocked }, { status: 409 })
 
 	// 章数既可以是作者填的整数，也可以是 'auto' 或缺省：后者让第一组调用把全书章数一并评估出来。
+	const capacity = outlineCapacity(id)
 	const chapterInput = body.plannedChapters
-	const planned = chapterInput === undefined || chapterInput === null || chapterInput === 'auto' ? null : Number(chapterInput)
+	const planned = chapterInput === undefined || chapterInput === null || chapterInput === 'auto' ? (capacity.volumeTarget || null) : Number(chapterInput)
 	if (planned !== null && (!Number.isInteger(planned) || planned < 1 || planned > MAX_PLAN_CHAPTERS)) {
 		return NextResponse.json({ error: `计划章节数需为 1 至 ${MAX_PLAN_CHAPTERS} 的整数，或填 auto 由模型按内容评估。` }, { status: 400 })
 	}
@@ -101,18 +101,14 @@ export async function POST(request: NextRequest, context: Context) {
 	const mode = billingMode(configuration?.baseURL ?? process.env.BAILIAN_BASE_URL)
 	// 逐组调用：预览与确认都按「一次一组」的资料量折算，组数一并回显给界面。
 	const { prompt: groupPrompt, groups, estimate } = outlineEstimate(id, planned, mode, configuration?.writingModel ?? outlineModelId)
-	const capacity = outlineCapacity(id, planned ?? undefined)
+	if (capacity.volumeTarget && planned !== capacity.volumeTarget && body.action !== 'finalize' && body.action !== 'save') {
+		return NextResponse.json({error: `分卷计划共 ${capacity.volumeTarget} 章，请先调整分卷或按计划生成。`}, {status:400})
+	}
 
 	// 界面逐组推进：每次只生成一组章节，已生成部分留在浏览器里，最后一组返回可直接保存的整本规划。
 	if (body.action === 'generate-group' || body.action === 'finalize') {
 		if (body.action === 'generate-group' && body.allowExternalTransfer !== true) {
 			return NextResponse.json({ error: '生成章纲需要把已核定的史料片段发送到百炼，请先明确确认资料外发。' }, { status: 400 })
-		}
-		// 容量拦截发在任何模型请求之前：计划章数超出证据可支撑量时先让作者补事件或改成稿章数。
-		// 自估章数的第一组没有总数可比，等模型把章数评估出来再按同一条规则拦后续组。
-		if (body.action === 'generate-group' && planned !== null && body.overrideCapacity !== true) {
-			const overCapacity = capacityBlockReason(id, planned)
-			if (overCapacity) return NextResponse.json({ error: overCapacity, capacity }, { status: 409 })
 		}
 		const from = Number(body.from)
 		if (body.action === 'generate-group' && (!Number.isInteger(from) || from < 1 || (planned !== null && from > planned))) {
@@ -124,7 +120,9 @@ export async function POST(request: NextRequest, context: Context) {
 			if (body.action === 'finalize') {
 				return NextResponse.json({ ...mergeOutlinePlan(id, { plannedChapters: planned, from: 1, accumulated, book }), groups, generated: accumulated.length })
 			}
-			const result = await generateOutlineGroup(id, { plannedChapters: planned, from, accumulated, book })
+			const size = Number(body.groupSize ?? 10)
+			if (!Number.isInteger(size) || size < 1 || size > 10) return NextResponse.json({error:'每次可生成 1 至 10 章。'}, {status:400})
+			const result = await generateOutlineGroup(id, { plannedChapters: planned, from, accumulated, book, groupSize:size })
 			// 自估时本组才定下全书章数，界面带着返回的 plannedChapters 继续后面的组。
 			const total = result.plannedChapters
 			const merged = [...accumulated, ...result.chapters]
@@ -146,11 +144,29 @@ export async function POST(request: NextRequest, context: Context) {
 	}
 
 	// 默认只预览：先把将要外发的内容与用量上限摊开，授权之前不发送任何请求。
+	if (body.action === 'stage') {
+		const total = planned ?? capacity.suggestedChapters
+		const end = Number(body.end)
+		if (!Number.isInteger(end) || end < 1 || end > total) return NextResponse.json({error:'请核对本次规划的章数。'},{status:400})
+		const current = readPlan(id)
+		const prior = current ? parsePlan(current) : null
+		if ((current?.version ?? 0) !== body.expectedVersion || (prior && (planProposalIssue(id,prior) || prior.chapters.length >= end))) {
+			return NextResponse.json({error:'原章纲或提案已变化，无法直接追加，请刷新或复核。'},{status:409})
+		}
+		const skeleton = localOutlinePlan(id,total)!
+		const chapters = [...(prior?.chapters ?? []), ...skeleton.chapters.slice(prior?.chapters.length ?? 0,end)]
+		const ids = new Set<string>()
+		for (const chapter of chapters) {
+			if (ids.has(chapter.id)) chapter.id = 'chapter-' + crypto.randomUUID()
+			ids.add(chapter.id)
+		}
+		return NextResponse.json({plan:{...(prior ?? skeleton),scope:skeleton.scope,chapters}})
+	}
 	if (body.action === 'skeleton') {
 		// REQ-056：按选定提案重排本地骨架章纲，零 Token、不外发，且只作为待确认草稿。
-		// 本地骨架不调模型，按内容评估就是按已采用证据折算的建议章数。
+		// 本地骨架优先使用分卷总数，未规划时从一组开始。
 		const skeleton = localOutlinePlan(id, planned ?? capacity.suggestedChapters)
-		if (!skeleton) return NextResponse.json({ error: '没有可用的已采用事件，无法编排本地骨架章纲。' }, { status: 409 })
+		if (!skeleton) return NextResponse.json({ error: '当前范围或故事脉络已失效，请复核后再试。' }, { status: 409 })
 		const current = readPlan(id)
 		const hash = sha256(JSON.stringify(skeleton))
 		if (current && current.plan_hash === hash) {
@@ -179,10 +195,6 @@ export async function POST(request: NextRequest, context: Context) {
 	if (body.allowExternalTransfer !== true) {
 		return NextResponse.json({ error: '生成大纲需要把已核定的史料片段发送到百炼，请先明确确认资料外发。' }, { status: 400 })
 	}
-	if (planned !== null && body.overrideCapacity !== true) {
-		const overCapacity = capacityBlockReason(id, planned)
-		if (overCapacity) return NextResponse.json({ error: overCapacity, capacity }, { status: 409 })
-	}
 
 	try {
 		return NextResponse.json(await generateOutline(id, { plannedChapters: planned }))
@@ -197,7 +209,7 @@ export async function PUT(request: NextRequest, context: Context) {
 	const { id } = await context.params
 	if (!projectExists(id)) return NextResponse.json({ error: '作品不存在。' }, { status: 404 })
 
-	let body: { expectedVersion?: unknown; plan?: unknown }
+	let body: { expectedVersion?: unknown; plan?: unknown; volumeRevision?:number; shift?:{index:number;delta:number} }
 	try {
 		body = await request.json()
 	} catch {
@@ -231,7 +243,21 @@ export async function PUT(request: NextRequest, context: Context) {
 		}
 	}
 	try {
-		const result = commitPlan(id, plan, expected)
+		const result = db.transaction(() => {
+			const settings = readVolumes(id)
+			if (body.volumeRevision !== undefined && body.volumeRevision !== settings.revision) throw new PlanVersionError()
+			if (body.shift) {
+				const {index,delta} = body.shift
+				const volume = settings.volumes[index]
+				if (!current || !Number.isInteger(index) || !volume || !Number.isInteger(delta) || volume.chapters + delta < 1 ||
+					parsePlan(current).chapters.length + delta !== plan.chapters.length ||
+					settings.volumes.reduce((n,v)=>n+v.chapters,0)+delta > MAX_PLAN_CHAPTERS) throw new Error('调整后的卷数或章节数量无效。')
+				volume.chapters += delta
+				db.prepare('UPDATE volume_plans SET content=?,revision=revision+1 WHERE project_id=?').run(JSON.stringify(settings),id)
+				plan.generationContext = buildGenerationContext(id)!
+			}
+			return commitPlan(id,plan,expected)
+		}).immediate()
 		return NextResponse.json({ version: result.version, planHash: result.planHash, approval: null, chapters: [], evidenceShift })
 	} catch (error) {
 		if (error instanceof PlanVersionError) return NextResponse.json({ error: error.message }, { status: 409 })

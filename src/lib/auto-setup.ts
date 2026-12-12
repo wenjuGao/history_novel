@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { getBailianConfiguration } from '@/lib/bailian'
 import { historicalToAstronomical } from '@/lib/history-time'
 import { corpusBooksForScope, corpusPersonCandidates, corpusPersonPairs, importCorpusPersons } from '@/lib/corpus-persons'
-import { buildGenerationContext, derivedCandidates, outlineEvidence } from '@/lib/plot-events'
+import { volumeRanges } from '@/lib/volume-plan'
+import { readVolumes, buildGenerationContext, derivedCandidates, outlineEvidence } from '@/lib/plot-events'
+import { selectedProposalDirection } from '@/lib/plot-proposals'
 import { proposalGateReason, stampProposal } from '@/lib/proposal-binding'
 import { assertEvidenceInSource, corpusDocumentIds } from '@/lib/source-text'
 import { generateOutline, outlineCapacity, OutlineError } from '@/lib/outline-generate'
@@ -117,8 +119,10 @@ export async function confirmAndGenerate(projectId: string, input: AutoSetupInpu
 	if (startYear > endYear) throw new Error('起始年份不能晚于结束年份。')
 	const region = typeof input.region === 'string' ? input.region.trim().slice(0, 200) : ''
 	if (!region) throw new Error('请填写地域范围。')
-	// 缺省即让模型按已采用事件的内容量评估全书章数；只有作者明确填数时才固定章数。
-	const plannedChapters = input.plannedChapters === undefined || input.plannedChapters === null ? null : Number(input.plannedChapters)
+	// 缺省即让模型按故事发展评估全书章数；只有作者明确填数时才固定章数。
+	const volumeTarget = readVolumes(projectId).volumes.reduce((n,v) => n+v.chapters,0)
+	const plannedChapters = input.plannedChapters == null ? volumeTarget || null : Number(input.plannedChapters)
+	if (volumeTarget && plannedChapters !== volumeTarget) throw new Error(`分卷计划共 ${volumeTarget} 章，请先调整分卷或按计划生成。`)
 	if (plannedChapters !== null && (!Number.isInteger(plannedChapters) || plannedChapters < 1 || plannedChapters > MAX_PLAN_CHAPTERS)) {
 		throw new Error(`计划章节数需为 1 至 ${MAX_PLAN_CHAPTERS} 的整数，或留空由模型按内容评估。`)
 	}
@@ -239,16 +243,16 @@ export async function confirmAndGenerate(projectId: string, input: AutoSetupInpu
 	let planSkipped = false
 	const proposalBlocked = proposalGateReason(projectId)
 
-	const hasEvidence = outlineEvidence(projectId).length > 0
+	const ready = Boolean(buildGenerationContext(projectId))
 	if (settings.outlineMode === 'off') {
 		steps.push({ key: 'plan', ok: true, detail: '按设置跳过大纲生成，只写入事件与人物。' })
-	} else if (proposalBlocked && hasEvidence) {
+	} else if (proposalBlocked && ready) {
 		planSkipped = true
 		steps.push({ key: 'plan', ok: true, detail: `${proposalBlocked}本次未写入规划。` })
-	} else if (hasEvidence) {
+	} else if (ready) {
 		let skeleton: StoryPlan | null = null
 		try {
-			// 本地骨架不调模型，按内容评估就是按已采用证据折算的建议章数。
+			// 本地骨架优先使用分卷总数，未规划时从一组开始。
 			skeleton = localOutlinePlan(projectId, plannedChapters ?? outlineCapacity(projectId).suggestedChapters)
 		} catch (error) {
 			planFailed = true
@@ -283,7 +287,7 @@ export async function confirmAndGenerate(projectId: string, input: AutoSetupInpu
 		}
 	} else if (!importFailed) {
 		planFailed = true
-		steps.push({ key: 'plan', ok: false, detail: '没有可作为证据采用的事件，暂不生成大纲。' })
+		steps.push({ key: 'plan', ok: false, detail: '故事脉络中的人物或事件已失效，请复核后再生成。' })
 	}
 
 	if (planSkipped) {
@@ -350,39 +354,67 @@ export async function confirmAndGenerate(projectId: string, input: AutoSetupInpu
 	return result
 }
 
-// 本地骨架大纲：只按已采用事件的年代顺序分章，每章引用真实存在的证据编号，
+// 本地骨架大纲：按目标章数展开故事单元，允许多章共用依据，
 // 供人工在模型大纲之前先有一个可核对的时间线；不含任何模型推断的情节。
 export function localOutlinePlan(projectId: string, plannedChapters: number): StoryPlan | null {
 	const evidence = outlineEvidence(projectId)
 	const context = buildGenerationContext(projectId)
-	if (!evidence.length || !context) return null
+	if (!context) return null
+	const proposal = selectedProposalDirection(projectId)
 	const scope = context.scope as { startYear: number; endYear: number; regions: string[] }
 	const events = evidence.map(({ id, event }) => ({ id, event }))
-	const chapterCount = Math.max(1, Math.min(plannedChapters, events.length))
-	// 按章数均分事件（余数摊给前几章），避免出现空章节让骨架大纲通不过结构校验。
-	const evenSplit = Math.floor(events.length / chapterCount)
-	const remainder = events.length % chapterCount
-	let cursor = 0
+	const evidenceByEvent = new Map(events.map((entry) => [entry.event.id, entry]))
+	const settings = readVolumes(projectId)
+	const assigned = new Set(settings.volumes.flatMap(v=>v.materials ?? []))
+	const arcNodes = context.storyArc?.nodes ?? []
+	const linked = new Set(arcNodes.map(node => node.eventId))
+	const material = [
+		...arcNodes.map(node => ({node, anchor: node.eventId ? evidenceByEvent.get(node.eventId) : undefined})),
+		...events.filter(({event}) => !assigned.has(event.id!) && !linked.has(event.id) && (arcNodes.length ? settings.levels[event.id!] === '核心' : settings.levels[event.id!] !== '背景'))
+			.map(anchor => ({ node: undefined, anchor })),
+	]
+	const chapterCount = Math.max(1, Math.min(plannedChapters, MAX_PLAN_CHAPTERS))
 	const slices = Array.from({ length: chapterCount }, (_, index) => {
-		const size = evenSplit + (index < remainder ? 1 : 0)
-		const slice = events.slice(cursor, cursor + size)
-		cursor += size
-		return slice
+		const start = Math.floor(index * material.length / chapterCount)
+		return material.slice(start, Math.max(start + 1, Math.floor((index + 1) * material.length / chapterCount)))
 	})
-
+	const volumes = volumeRanges(settings.volumes)
+	const beats = ['确立目标', '遭遇阻碍', '试探盟友', '作出选择', '承担代价', '回收伏笔']
 	const chapters = slices.map((slice, index) => {
-		const first = slice[0]?.event
-		const years = [...new Set(slice.map((item) => (item.event.start === item.event.end ? `${item.event.start}` : `${item.event.start}—${item.event.end}`)))]
+		const volume = volumes.find(v => v.from <= index + 1 && v.to >= index + 1)
+		if (volume) {
+			const assignedHere = settings.volumes[volume.volume-1].materials?.filter(id=>evidenceByEvent.has(id) && !linked.has(id)) ?? []
+			assignedHere.forEach((id,i)=>{
+				if (index+1 === volume.from + Math.floor(i*(volume.to-volume.from+1)/assignedHere.length)) {
+					slice.push({node:undefined, anchor:evidenceByEvent.get(id)!})
+				}
+			})
+		}
+		const anchors = slice.flatMap(({ anchor }) => anchor ? [anchor] : [])
+		const first = anchors[0]?.event
+		const years = [...new Set(anchors.map(({ event }) => event.start === event.end ? `${event.start}` : `${event.start}—${event.end}`))]
+		const title = slice[0]?.node?.title ?? first?.title ?? proposal?.title ?? '自编剧情'
+		const conflict = proposal?.conflicts[index % proposal.conflicts.length] || proposal?.mainLine || title
+		const beat = index === chapterCount - 1 ? '回应核心冲突' : beats[index % beats.length]
+		const unit = Math.floor(index / beats.length) + 1
+		const focus = volume ? `第${volume.volume}卷·${volume.goal}` : title.slice(0,80)
+		const development = `${focus} · 单元${unit} · ${beat}。围绕“${conflict.slice(0, 240)}”展开。`
 		return {
 			id: `chapter-${String(index + 1).padStart(2, '0')}`,
-			title: `第 ${index + 1} 章 ${first ? first.title.slice(0, 60) : '待补事件'}`.slice(0, 160),
-			pov: (first?.participants[0]?.name ?? '').slice(0, 80),
-			time: `${years.join('、')} 年 ${first?.region ?? scope.regions.join('、')}`.slice(0, 160),
-			synopsis: slice.map((item) => `${item.event.start}—${item.event.end} 年 ${item.event.region}：${item.event.title}`).join('；').slice(0, 4000),
-			plot: slice.map((item) => `${item.id} ${item.event.title}：${item.event.summary.slice(0, 160)}`).slice(0, 20),
-			historyEvidence: slice.map((item) => item.id),
-			fiction: ['本章的场景、对白、心理与细节均为虚构，正文阶段需逐处标注。'],
-			endingHook: index === chapterCount - 1 ? '史料记载到此为止，后续走向需人工核定。' : '本章事件在史料中的记载止于此，钩子需在正文阶段补写。',
+			title: `第 ${index + 1} 章 ${title.slice(0, 60)} · ${beat}`.slice(0, 160),
+			pov: (proposal?.viewpoint ?? first?.participants[0]?.name ?? '').slice(0, 80),
+			time: years.length ? `${years.join('、')} 年 ${first?.region ?? scope.regions.join('、')}`.slice(0, 160) : '',
+			synopsis: [development, ...(!slice.length && proposal ? [proposal.mainLine.slice(0, 300)] : []), ...slice.map(({ node, anchor }) => {
+				if (node) return [node.title, node.connection].filter(Boolean).join('。')
+				const event = anchor!.event
+				return `${event.start}—${event.end} 年 ${event.region}：${event.title}`
+			})].join('；').slice(0, 4000),
+			plot: [development, ...slice.map(({ node, anchor }) => node
+				? `${anchor?.id ?? '虚构'} ${node.title}${node.connection ? '：' + node.connection : ''}`
+				: `${anchor!.id} ${anchor!.event.title}：${anchor!.event.summary.slice(0, 160)}`)].slice(0, 20),
+			historyEvidence: [...new Set(anchors.map((item) => item.id))],
+			fiction: ['本章的场景、对白、心理与细节均为虚构，正文中不添加说明性标签。'],
+			endingHook: index === chapterCount - 1 ? '交代选择的后果与人物归宿。' : `留下尚未解决的问题，引向下一章的${index + 2 === chapterCount ? '最终抉择' : beats[(index + 1) % beats.length]}。`,
 		}
 	})
 
@@ -391,10 +423,10 @@ export function localOutlinePlan(projectId: string, plannedChapters: number): St
 		origin: 'local' as const,
 		title: `${scope.regions.join('、')}（${scope.startYear}—${scope.endYear}）本地骨架大纲`.slice(0, 120),
 		scope: { period: `${scope.startYear}—${scope.endYear}`, regions: scope.regions, plannedChapters: chapterCount },
-		synopsis: `按已采用事件的年代顺序编排 ${chapterCount} 章，人物与冲突由史料派生，尚未经模型扩写。`.slice(0, 10000),
-		centralQuestion: `在 ${scope.startYear}—${scope.endYear} 年的${scope.regions.join('、')}，已勾选人物如何在已核定的史实约束下走向史料记载的结局？`.slice(0, 2000),
+		synopsis: context.storyArc?.brief || proposal?.mainLine || '按故事节点展开。',
+		centralQuestion: proposal?.conflicts[0] || '主角如何选择，又将付出什么代价？',
 		historicalAnchors: events.map(({ id, event }) => ({ evidenceId: id, fact: event.evidence.slice(0, 2000) })),
-		fictionBoundary: ['史家记言不直接改写成对白。', '史料未载的因果与心理活动一律标为虚构。', '不把范围外的年代与知识写入本章。'],
+		fictionBoundary: ['史家记言不直接改写成对白。', '史料未载的因果与心理活动仅在元信息中说明，正文不加标签。', '不把范围外的年代与知识写入本章。'],
 		chapters,
 		humanReviewQuestions: [
 			'自动采用的事件是否都存在且年代正确？',

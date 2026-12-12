@@ -4,6 +4,7 @@ import { autoSettings } from '@/lib/auto-setup'
 import { isLoopbackRequest, isSameOriginLoopback } from '@/lib/security'
 import { carryOverEventPersons, confirmPersonProfile, eventBroughtPersons, savePersonProfile } from '@/lib/event-persons'
 import { ProfileError, generatePersonProfiles, profilePreview, profilesBlockedReason, saveModelProfiles } from '@/lib/person-profiles'
+import { arcPersonDefaults, readStoryArc } from '@/lib/story-arc'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -23,7 +24,8 @@ function names(value: unknown) {
 
 // 人物步骤页把每次写操作的响应整份替换进状态，所以 GET 与写操作必须回同一形状，缺字段会让预览计算崩掉。
 function statePayload(projectId: string) {
-	const persons = eventBroughtPersons(projectId)
+	const defaults = arcPersonDefaults(projectId)
+	const persons = eventBroughtPersons(projectId).map((person) => ({ ...person, arcDefault: defaults.get(person.id) }))
 	return {
 		persons,
 		blocked: profilesBlockedReason(projectId),
@@ -83,8 +85,10 @@ export async function POST(request: NextRequest, context: Context) {
 				return NextResponse.json({ error: '生成性格与风貌需要把已核对的记事原文发送到百炼，请先明确确认资料外发。' }, { status: 400 })
 			}
 			const saved = { written: 0, skipped: [] as string[] }
+			const arcVersion = readStoryArc(id)?.version
 			// 逐批落库：后面的批次失败时，已完成批次的待核稿不会丢。
 			const generation = await generatePersonProfiles(id, names(body.names), (drafts) => {
+				if (readStoryArc(id)?.version !== arcVersion) throw new ProfileError('故事脉络已更新，请按新版本重新生成设定。', 409)
 				const result = saveModelProfiles(id, drafts)
 				saved.written += result.written
 				saved.skipped.push(...result.skipped)

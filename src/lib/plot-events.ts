@@ -5,6 +5,8 @@ import { astronomicalToHistorical, historicalToAstronomical, overlaps } from '@/
 import { activeReferenceSpec } from '@/lib/reference-spec'
 import { toSimplified } from './text-simplified.mjs'
 import type { GenerationContext } from '@/lib/story-plan'
+import { volumeRanges, type VolumePlan } from './volume-plan'
+import { readStoryArc } from '@/lib/story-arc'
 
 export type RevealCue = { kind: string; word: string; span: string }
 
@@ -275,7 +277,7 @@ export function proposalBrief(projectId: string): string {
 /**
  * 保存本段设定：起止同时显式传 null 即恢复「全部已采用事件」；两个年份键都缺席则沿用已保存区间
  * （只改录入内容时不会把作者的区间清掉）。录入键缺席保留原录入。
- * 校验历史纪年非零、起不晚于止，且与第 01 步范围有交集；区间之外没有可用事件时拒绝保存。
+ * 校验历史纪年非零、起不晚于止，且与第 01 步范围有交集。允许先构思没有史料的区间。
  */
 export function saveProposalWindow(
 	projectId: string,
@@ -293,8 +295,6 @@ export function saveProposalWindow(
 			throw new Error(`本段需与当前历史范围（${scope.startYear} 至 ${scope.endYear} 年）重叠。`)
 		}
 		window = { startYear: input.startYear!, endYear: input.endYear! }
-		const inside = adoptedEvidenceEvents(projectId).filter((event) => overlaps(event.start, event.end, window!.startYear, window!.endYear))
-		if (!inside.length) throw new Error('本段区间内没有可作依据的已采用事件，请放宽区间或先到第 03 步采用事件。')
 	} else if (input.startYear === undefined && input.endYear === undefined) {
 		window = proposalWindow(projectId)
 	}
@@ -313,16 +313,45 @@ export function saveProposalWindow(
 	return { window, brief: proposalBrief(projectId), events: outlineEvidence(projectId).length }
 }
 
-// Evidence ids are positional over the adopted historical events, so editing the adopted set
-// changes the ids; the outline route re-checks every citation against this list.
-// 待复核的旧派生事件不算可用依据：作者核对确认后才重新进入。
-// 设了本段区间时只在区间内取（REQ-067）：证据编号因此是「本段第几条」，提案、章纲与正文共用同一套编号。
+// 读操作不落库。产生提案或保存章纲时固定已展示的编号，后补较早年份的事件也不会挤掉旧编号。
 export function outlineEvidence(projectId: string): OutlineEvidence[] {
+	const arc = readStoryArc(projectId)
 	const window = proposalWindow(projectId)
-	const events = window
-		? adoptedEvidenceEvents(projectId).filter((event) => overlaps(event.start, event.end, window.startYear, window.endYear))
-		: adoptedEvidenceEvents(projectId)
-	return spreadToLimit(events, maxEvidence).map((event, index) => ({ id: `E${index + 1}`, event }))
+	const source = adoptedEvidenceEvents(projectId)
+	const assigned = db.prepare('SELECT event_id, number FROM evidence_numbers WHERE project_id = ? AND segment = ?')
+		.all(projectId, JSON.stringify(window)) as Array<{event_id:string; number:number}>
+	const numbers = new Map(assigned.map(row => [row.event_id,row.number]))
+	let next = assigned.reduce((n,row) => Math.max(n,row.number),0)
+	const settings = readVolumes(projectId)
+	const levels = settings.levels
+	const linked = new Set(settings.volumes.flatMap(v=>v.materials ?? []))
+	const ids = new Set(arc?.nodes.flatMap(node => node.eventId ? [node.eventId] : []) ?? [])
+	const byId = new Map(source.map(event => [event.id,event]))
+	if ([...ids].some(id => !byId.has(id))) return []
+	const available = source.filter(event => !window || overlaps(event.start,event.end,window.startYear,window.endYear))
+	// 已选提案引用过的史料继续可查。未加入脉络的引用只提供依据，不强制安排情节。
+	const selected = db.prepare("SELECT evidence_json FROM plot_proposals WHERE project_id = ? AND status = 'selected' AND input_hash LIKE 'v2-%'").get(projectId) as {evidence_json:string} | undefined
+	const cited = new Set<string>(selected ? JSON.parse(selected.evidence_json) : [])
+	const required = available.filter(event => linked.has(event.id!) || levels[event.id!] === '核心' || cited.has('E' + numbers.get(event.id!)))
+	let events = available
+	if (arc?.nodes.length) {
+		events = [...ids].map(id => byId.get(id)!)
+		events.push(...required.filter(event => !ids.has(event.id!)))
+	} else if (available.length > maxEvidence && required.length) {
+		const priority = new Set(required)
+		const others = available.filter(event => !priority.has(event))
+		const remaining = maxEvidence - required.length
+		const extra = remaining <= 1 ? others.slice(0, Math.max(0,remaining)) : spreadToLimit(others,remaining)
+		const include = new Set([...required, ...extra])
+		events = available.filter(event => include.has(event))
+	}
+	return spreadToLimit(events, maxEvidence).map(event => ({id: 'E' + (numbers.get(event.id!) ?? ++next), event}))
+}
+
+export function pinEvidenceNumbers(projectId: string) {
+	const segment = JSON.stringify(proposalWindow(projectId))
+	const insert = db.prepare('INSERT OR IGNORE INTO evidence_numbers (project_id,segment,event_id,number) VALUES (?,?,?,?)')
+	for (const {id,event} of outlineEvidence(projectId)) insert.run(projectId,segment,event.id,Number(id.slice(1)))
 }
 
 /** 章纲一次请求最多带走的证据条数；容量校验据此区分「全量」与「实际入请求」。 */
@@ -344,19 +373,31 @@ export function projectScope(projectId: string) {
 	}
 }
 
+export function readVolumes(projectId: string): VolumePlan {
+	const row = db.prepare('SELECT content, revision FROM volume_plans WHERE project_id = ?').get(projectId) as {content: string; revision: number} | undefined
+	return row ? { ...JSON.parse(row.content), revision: row.revision } : { revision: 0, mode: '历史演义', volumes: [], levels: {} }
+}
+
 export function buildGenerationContext(projectId: string): GenerationContext | null {
 	const scope = projectScope(projectId)
 	if (!scope) return null
 	const evidence = outlineEvidence(projectId)
-	if (!evidence.length) return null
+	const arc = readStoryArc(projectId)
+	if (!evidence.length && arc?.nodes.some(node => node.eventId)) return null
 
 	const events = storedEvents(projectId)
 	const adopted = events.filter((event) => event.status === 'adopted')
-	const fictionEvents = adopted.filter((event) => event.kind === 'fiction')
+	const fictionEvents = arc?.nodes.length ? [] : adopted.filter((event) => event.kind === 'fiction')
 	const people = db
-		.prepare('SELECT name FROM characters WHERE project_id = ? AND selected = 1 ORDER BY created_at').all(projectId) as Array<{
+		.prepare('SELECT id, name FROM characters WHERE project_id = ? AND selected = 1 ORDER BY created_at').all(projectId) as Array<{
+		id: string
 		name: string
 	}>
+	const arcPersonIds = new Set(arc?.nodes.flatMap((node) => node.personIds) ?? [])
+	const plan = readVolumes(projectId)
+	if ([...arcPersonIds].some(id => !people.some(p => p.id === id))) return null
+	const cast = arcPersonIds.size ? people.filter(p => arcPersonIds.has(p.id) || plan.levels[p.id] === '核心' || plan.volumes.some(v=>v.materials?.includes(p.id))) : people
+	const castNames = new Set(cast.map((person) => person.name))
 	const relations = db
 		.prepare(
 			`SELECT r.label, r.start_year, r.end_year, f.name AS from_name, t.name AS to_name
@@ -370,38 +411,50 @@ export function buildGenerationContext(projectId: string): GenerationContext | n
 		kind: string
 		title: string
 	}>
-	const references = db
-		.prepare("SELECT title FROM documents WHERE project_id = ? AND category = 'reference'").all(projectId) as Array<{ title: string }>
-	const pinnedReference = activeReferenceSpec(projectId)
+	const reference = activeReferenceSpec(projectId)
+	const pinnedReference = reference?.version ? reference : null
 
 	const associationPreview = relations
 		.filter((item) => astronomicalToHistorical(item.end_year) >= scope.startYear && astronomicalToHistorical(item.start_year) <= scope.endYear)
+		.filter((item) => !arc?.nodes.length || (castNames.has(item.from_name) && castNames.has(item.to_name)))
 		.map((item) => `${astronomicalToHistorical(item.start_year)} 年前后 ${item.from_name}与${item.to_name}：${item.label}`)
 		.join('；')
 
 	return {
+		...(arc ? { storyArc: { ...arc, people: cast } } : {}),
 		scope: { startYear: scope.startYear, endYear: scope.endYear, regions: scope.regions },
 		reference: {
-			title: pinnedReference?.series ?? references[0]?.title ?? '',
+			styleChosen: Boolean(pinnedReference),
+			title: pinnedReference?.series ?? '',
 			coverage: pinnedReference
 				? `本机已转换 ${pinnedReference.volumes} 卷，只提供抽象写作规格（${pinnedReference.methods.join('、')}），不使用小说原文`
-				: `${references.length} 部参考小说`,
+				: '未使用参考小说',
 			writingSpecification: pinnedReference?.specText ?? '',
 			// 送进大纲与正文请求的是作品已确认规格版本里的抽象方法，不是小说原文（REQ-049、REQ-053）。
 			originalWritingSpecification: pinnedReference?.methods ?? [],
 			specSha256: pinnedReference?.specSha256 || undefined,
 			specVersion: pinnedReference?.version ?? undefined,
 		},
-		historicalCharacters: people.map((person) => person.name),
+		historicalCharacters: cast.map((person) => person.name),
 		associationPreview: associationPreview || '已核定关系均不在当前范围内，只作背景，不据此推断人物当面交往。',
 		fiction: [
 			...fictionSettings.map((item) => `${item.kind}：${item.title}`),
 			...fictionEvents.map((item) => `${item.start}—${item.end} 年 ${item.title}`),
 		],
 		constraints: [
+			...volumeRanges(plan.volumes).map(v => {
+				const ids = new Set(plan.volumes[v.volume-1].materials ?? [])
+				const linked = [...cast.filter(p=>ids.has(p.id)).map(p=>p.name), ...evidence.filter(e=>ids.has(e.event.id!)).map(e=>e.id+' '+e.event.title)]
+				return `第${v.volume}卷（第${v.from}—${v.to}章）：${v.goal}` + (linked.length ? '。本卷素材：'+linked.join('、') : '')
+			}),
+			...cast.filter(p => plan.levels[p.id]).map(p => `${plan.levels[p.id]}人物：${p.name}`),
+			...evidence.filter(e => plan.levels[e.event.id!]).map(e => `${plan.levels[e.event.id!]}事件：${e.id} ${e.event.title}`),
+			'核心人物与事件纳入主线，关联素材按情节需要使用，背景仅供时代环境参考，避免逐项安排登场。',
 			`只写 ${scope.startYear} 至 ${scope.endYear} 年、${scope.regions.join('、')}范围内可能发生的事件，不把未来知识赋予人物。`,
-			'不改变已核定历史事件的结果与人物结局。',
-			'对白、心理、日常场景与史料未载的情节必须标记为虚构。',
+			plan.mode === '历史架空' ? '允许改变历史走向，明确标出分歧点及虚构后果，不能将改写当成史实。'
+				: plan.mode === '严谨历史' ? '遵循已知人物生平和事件经过，仅在史料空白处补充合理细节。'
+					: '历史演义：不改变已核定历史事件的结果与人物结局，允许虚构人物、支线和动机。',
+			'对白、心理和史料未载的情节属于小说创作，只在元信息中说明，不在正文添加虚构标签。',
 			'每处事实断言标注证据编号；编号不足者不作确定断言。',
 		],
 		evidence: evidence.map(({ id, event }) => ({

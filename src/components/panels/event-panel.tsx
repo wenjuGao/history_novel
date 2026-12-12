@@ -42,6 +42,8 @@ type PlotEvent = {
 };
 type Person = { id: string; name: string; selected: number };
 type Data = {
+	goals: string[];
+	direction: string;
 	scope: { startYear: number; endYear: number; region: string; regions: string[] } | null;
 	events: PlotEvent[];
 	candidates: PlotEvent[];
@@ -209,7 +211,9 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 	const [range, setRange] = useState<BandRange | null>(null);
 	// 人物轨与弧图共用的反查目标：点一次只看这个人出现的记事，再点取消。
 	const [focus, setFocus] = useState<string | null>(null);
-	const [visuals, setVisuals] = useState(true);
+	const [visuals, setVisuals] = useState(false);
+	const [expanded, setExpanded] = useState(false);
+	const [volume, setVolume] = useState(-1);
 	const [adopting, setAdopting] = useState<string | null>(null);
 	const [relation, setRelation] = useState<{ edge: ArcEdge; fromId: string; toId: string; start: string; end: string; confirmed: boolean } | null>(null);
 
@@ -427,7 +431,7 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 			const result = (await response.json()) as { error?: string };
 			if (!response.ok) throw new Error(result.error ?? "写入关系线索失败。");
 			setRelation(null);
-			toast.success("已写入待核关系，弧图里改成实线；要正式采用请到第 03 步核对。");
+			toast.success("已写入待核关系，弧图里改成实线；要正式采用请到人物设定页核对。");
 			await loadStage({ offset: 0 });
 		} catch (cause) {
 			toast.error(cause instanceof Error ? cause.message : "写入关系线索失败。");
@@ -486,7 +490,7 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 		toast.success(
 			skipped.length
 				? `已采用 ${result.adoptedCount ?? 0} 条，跳过 ${skipped.length} 条（${skipped[0].reason}）。`
-				: `已采用 ${result.adoptedCount ?? 0} 条事件，请到第 04 步配置人物性格与精神风貌。`,
+				: `已采用 ${result.adoptedCount ?? 0} 条事件，请到人物设定页配置人物性格与精神风貌。`,
 		);
 		setChecked(new Set());
 		setBrought(null);
@@ -542,6 +546,13 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 
 	const adopted = data.events.filter((event) => event.status === "adopted" && event.kind === "historical").length;
 	const listed = stage?.candidates ?? [];
+	const goal = data.goals[volume] || data.direction;
+	const words = new Set(Array.from(goal, (_, i) => goal.slice(i,i+2)).filter(word => /^[\p{L}]{2}$/u.test(word)));
+	const ranked = listed.map(item => {
+		const text = [item.title, item.modern, ...item.names].join(" ");
+		return {item, matches:[...words].filter(word => text.includes(word))};
+	}).sort((a,b) => Number(a.item.adopted)-Number(b.item.adopted) || b.matches.length-a.matches.length);
+	const shown = expanded ? ranked : ranked.filter(({item},index) => index < 5 || checked.has(item.key));
 	const selectableKeys = listed.filter((item) => !item.adopted && Boolean(item.documentId)).map((item) => item.key);
 	const selectableUnchecked = selectableKeys.filter((key) => !checked.has(key));
 	const selectableChecked = selectableKeys.filter((key) => checked.has(key));
@@ -563,9 +574,9 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 	return (
 		<div className="flex flex-col gap-3">
 			<p className="text-[12px] leading-relaxed text-muted-foreground">
-				以事件为主：先在第 01 步的时间阶段里挑出「史料已写出人物性格与精神风貌」的记事，逐条核对原文后批量采用；
+				可按剧情需要补充少量记事。核对原文后再采用。
 				记事按本机预译的简体白话显示，逐字原文并排在下面，核对与证据仍以原文为准；
-				采用时按人名去重带出人物，再到第 04 步配置性格与风貌。范围：
+				采用时按人名去重带出人物，再到人物设定页配置性格与风貌。范围：
 				{data.scope ? `${data.scope.startYear} 至 ${data.scope.endYear} 年 · ${data.scope.region}` : "尚未设定，请先在第 01 步填写"}。
 			</p>
 
@@ -694,6 +705,14 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 				</div>
 			</div>
 
+			<div className="flex flex-wrap items-center gap-2 text-xs">
+				<select aria-label="取材方向" className="rounded border bg-background p-1" value={volume} onChange={e => setVolume(Number(e.target.value))}>
+					<option value={-1}>按剧情提案</option>
+					{data.goals.map((goal,i) => <option key={i} value={i}>第 {i+1} 卷 · {goal.slice(0,16)}</option>)}
+				</select>
+				<span>已载入 {listed.length} 条，优先展示匹配的记事及参与人物</span>
+				{listed.length > 5 && <Button size="xs" variant="outline" onClick={() => setExpanded(!expanded)}>{expanded ? "收起至前 5 条" : "展开已载入记事"}</Button>}
+			</div>
 			{stage?.note && <p className="text-[11px] leading-relaxed text-warning">{stage.note}</p>}
 			{stage && !stage.ready && (
 				<Alert>
@@ -712,7 +731,7 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 				</p>
 			) : (
 				<ul className="flex flex-col gap-1.5">
-					{listed.map((item) => {
+					{shown.map(({item, matches}) => {
 						const verified = checked.has(item.key);
 						const cannotVerify = item.adopted || !item.documentId;
 						return (
@@ -723,6 +742,7 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 								<div className="flex items-start justify-between gap-2">
 									<p className="min-w-0 text-[12.5px] leading-snug text-foreground">{item.title}</p>
 									<span className="flex shrink-0 items-center gap-1">
+										{matches.length > 0 && <Badge variant="outline">匹配 {matches[0]}</Badge>}
 										{item.adopted && <Badge variant="success">已采用</Badge>}
 										{!item.adopted && item.tier >= 2 && <Badge variant="outline">{tierText[item.tier] ?? "记事"}</Badge>}
 										{!item.documentId && <Badge variant="warning">资料未固定</Badge>}
@@ -781,7 +801,7 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 			)}
 
 			{stage && listed.length < stage.total && (
-				<Button size="sm" variant="outline" disabled={stageMore} onClick={() => void loadStage({ offset: listed.length })}>
+				<Button size="sm" variant="outline" disabled={stageMore} onClick={() => { setExpanded(true); void loadStage({ offset: listed.length }); }}>
 					{stageMore ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />} 再载入 {Math.min(pageSize, stage.total - listed.length)} 条
 				</Button>
 			)}
@@ -790,7 +810,7 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 
 			<div className="flex items-center justify-between gap-2">
 				<p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">本作品已记录 {data.events.length} 条</p>
-				<span className="text-[11px] text-muted-foreground">采用后的事件与人物供第 05 步剧情提案使用</span>
+				<span className="text-[11px] text-muted-foreground">采用后的事件与人物供剧情提案和章纲使用</span>
 			</div>
 
 			<section className="flex flex-col gap-1.5">
@@ -1180,7 +1200,7 @@ export function EventPanel({ projectId, onChanged }: { projectId: string; onChan
 								写入关系：{relation.edge.from} 与 {relation.edge.to}
 							</DialogTitle>
 							<DialogDescription>
-								这条共现由史料同段记出，还没有进本作品的关系表。核对原文确实支持后写入，成为待核线索；正式采用到第 03 步人物资料里确认。
+								这条共现由史料同段记出，还没有进本作品的关系表。核对原文确实支持后写入，成为待核线索；正式采用到人物设定页里确认。
 							</DialogDescription>
 						</DialogHeader>
 						<div className="flex flex-col gap-3">

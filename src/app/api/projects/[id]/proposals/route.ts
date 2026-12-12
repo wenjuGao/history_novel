@@ -45,7 +45,7 @@ function readDraft(value: unknown): ProposalDraft | null {
 	const fiction = list(source.fiction)
 	const evidence = list(source.evidence)
 	if (!title || title.length > 120 || !viewpoint || viewpoint.length > 300 || !mainLine || mainLine.length > 4000) return null
-	if (!conflicts?.length || !fiction?.length || !evidence?.length) return null
+	if (!conflicts?.length || !fiction?.length || !evidence) return null
 	const synopsis = typeof source.synopsis === 'string' ? source.synopsis : ''
 	if (synopsis.length > 6000 || conflicts.length > 20 || fiction.length > 20 || evidence.length > 40) return null
 	return { title, viewpoint, mainLine, synopsis, conflicts, fiction, evidence }
@@ -80,7 +80,9 @@ export async function GET(request: NextRequest, context: Context) {
 	const configuration = getBailianConfiguration()
 	const mode = billingMode(configuration?.baseURL ?? process.env.BAILIAN_BASE_URL)
 	const generation = buildGenerationContext(id)
-	const proposals = listProposals(id)
+	const proposals = listProposals(id).map(p => ({
+		...p, stale: p.inputHash !== proposalInputHash(id, p.inputHash.startsWith('v2-') ? p.evidence : undefined),
+	}))
 	const reference = activeReferenceSpec(id)
 	const userPrompt = generation ? JSON.stringify(proposalPayload(id, generation)) : ''
 	// 已采用事件的最早/最晚年份给界面的「取全段」按钮用；区间之外的条数也回显，免得作者以为事件丢了。
@@ -94,12 +96,14 @@ export async function GET(request: NextRequest, context: Context) {
 	return NextResponse.json(
 		{
 			blocked: proposalsBlockedReason(id),
+			suggestions: proposals.length >= 3 || !generation ? [] : localProposalDrafts(id).filter(d => !proposals.some(p => p.title === d.title)).slice(0,3-proposals.length),
 			inputHash: proposalInputHash(id),
 			evidence: outlineEvidence(id).map((item) => ({ id: item.id, title: item.event.title, start: item.event.start, end: item.event.end })),
 			window: proposalWindow(id),
 			brief: proposalBrief(id),
 			bounds,
 			totalEvents: usable.length,
+			arcVersion: generation?.storyArc?.version ?? null,
 			completed: projectStatus(id) === 'completed',
 			proposals,
 			selected: proposals.find((proposal) => proposal.status === 'selected') ?? null,
@@ -128,13 +132,31 @@ export async function POST(request: NextRequest, context: Context) {
 
 	const action = typeof body.action === 'string' ? body.action : ''
 
+	if (action === 'compose') {
+		const draft = readDraft(body.proposal)
+		const known = new Set(outlineEvidence(id).map(item => item.id))
+		if (!draft || draft.evidence.some(key => !known.has(key))) return NextResponse.json({error:'请核对提案内容与引用。'}, {status:400})
+		try {
+			const selected = db.transaction(() => {
+				if (body.inputHash !== proposalInputHash(id) || proposalsBlockedReason(id)) throw new Error('取材已变化，请刷新后重新选择。')
+				const current = listProposals(id)
+				if (body.revisions !== current.map(p => [p.slot,p.revision,p.status].join('-')).join(',')) throw new Error('提案已更新，请刷新后重新选择。')
+				const slot = [1,2,3].find(n => !current.some(p => p.slot === n && p.status === 'selected'))!
+				replaceUnselectedProposals(id,[draft],'manual',null)
+				return selectProposal(id,slot)
+			}).immediate()
+			return NextResponse.json({selected})
+		} catch (error) {
+			return NextResponse.json({error:error instanceof Error ? error.message : '保存失败'}, {status:409})
+		}
+	}
 	if (action === 'save' || action === 'select' || action === 'unselect') {
 		const slot = Number(body.slot)
 		if (!Number.isInteger(slot) || slot < 1 || slot > 3) return NextResponse.json({ error: '提案编号需为 1 至 3 的整数。' }, { status: 400 })
 		try {
 			if (action === 'save') {
 				const draft = readDraft(body.proposal)
-				if (!draft) return NextResponse.json({ error: '提案内容不完整：标题、视角、主线、冲突、虚构边界与证据编号都必须填写。' }, { status: 400 })
+				if (!draft) return NextResponse.json({ error: '提案内容不完整：标题、视角、主线、冲突与虚构边界都必须填写。' }, { status: 400 })
 				const known = new Set(outlineEvidence(id).map((item) => item.id))
 				const unknown = draft.evidence.filter((item) => !known.has(item))
 				if (unknown.length) return NextResponse.json({ error: `提案引用了不存在的证据编号：${unknown.join('、')}。` }, { status: 400 })

@@ -28,6 +28,7 @@ type Person = {
 	firstYear: number | null;
 	lastYear: number | null;
 	events: PersonEvent[];
+	arcDefault?: { personality: string; temperament: string; source: string };
 };
 type Preview = { count: number; names: string[]; eventCount: number; batches?: number; characters: number; model: string | null; blocked: string | null };
 type Data = {
@@ -39,7 +40,7 @@ type Data = {
 	withoutProfile: number;
 };
 
-const sourceText: Record<string, string> = { manual: "作者已写", model: "模型待核", "": "线索落底" };
+const sourceText: Record<string, string> = { manual: "作者已写", model: "模型待核", arc: "脉络初稿 · 待核", "": "线索落底" };
 
 function yearRange(person: Person) {
 	if (person.firstYear === null || person.lastYear === null) return "年代待核";
@@ -151,7 +152,7 @@ export function PersonProfilePanel({ projectId, onChanged }: { projectId: string
 	return (
 		<div className="flex flex-col gap-3">
 			<p className="text-[12px] leading-relaxed text-muted-foreground">
-				人物由第 03 步采用的史料事件带出：同名记事已去重，证据就是那条记事原文。下面逐位写性格与精神风貌，未写的可先用线索落底的初稿，再让模型按事件归纳。
+				人物由「事件」页采用的史料事件带出：同名记事已去重，证据就是那条记事原文。下面逐位写性格与精神风貌，未写的可先用线索落底的初稿，再让模型按事件归纳。
 			</p>
 
 			{failed && (
@@ -195,7 +196,7 @@ export function PersonProfilePanel({ projectId, onChanged }: { projectId: string
 
 			{data.persons.length === 0 ? (
 				<Alert>
-					<AlertDescription>还没有事件带出的人物，请先在第 03 步勾选并采用史料记事。</AlertDescription>
+					<AlertDescription>还没有事件带出的人物，请先在「事件」页勾选并采用史料记事。</AlertDescription>
 				</Alert>
 			) : (
 				data.persons.map((person) => {
@@ -241,6 +242,17 @@ export function PersonProfilePanel({ projectId, onChanged }: { projectId: string
 							</header>
 
 							{person.evidence && <p className="line-clamp-2 text-[11.5px] leading-relaxed text-muted-foreground">{person.evidence}</p>}
+							{person.arcDefault && (person.arcDefault.personality !== person.personality || person.arcDefault.temperament !== person.temperament) && (
+								<details className="rounded-sm border border-border p-2 text-xs">
+									<summary className="cursor-pointer">查看当前脉络建议</summary>
+									<p className="my-1 text-muted-foreground">依据 {person.arcDefault.source}</p>
+									<p>{person.arcDefault.personality}</p><p>{person.arcDefault.temperament}</p>
+									<Button className="mt-2" size="xs" variant="outline" disabled={Boolean(busy)} onClick={() => {
+										const suggestion = person.arcDefault;
+										if (suggestion) setEdits((current) => ({ ...current, [person.id]: { personality: suggestion.personality, temperament: suggestion.temperament } }));
+									}}>填入编辑框</Button>
+								</details>
+							)}
 
 							<div className="grid gap-2.5 md:grid-cols-2">
 								<Label className="flex flex-col gap-1.5 text-[11.5px] text-muted-foreground">

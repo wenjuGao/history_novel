@@ -42,7 +42,12 @@ export async function POST(request:NextRequest, context:Context) {
     if(typeof b.selected!=='boolean') throw new Error('选择无效。');
     const p=people(id).find(p=>p.id===b.id), s=scope(id);
     if(!p) throw new Error('人物不存在。');
-    if(b.selected && (!s || !matches(p,s))) throw new Error('人物活动证据不匹配当前范围，请先补充资料或调整范围。');
+    const viaEvent = b.selected && typeof b.eventId === 'string' && s && db.prepare(
+      `SELECT 1 FROM plot_events e JOIN plot_event_participants link ON link.event_id = e.id
+       WHERE e.project_id = ? AND e.id = ? AND link.character_id = ? AND e.kind = 'historical'
+         AND e.status = 'adopted' AND e.needs_review = 0 AND e.start_year <= ? AND e.end_year >= ?`,
+    ).get(id, b.eventId, p.id, s.end, s.start);
+    if(b.selected && (!s || (!matches(p,s) && !viaEvent))) throw new Error('人物活动证据不匹配当前范围，请先补充资料或调整范围。');
     db.prepare('UPDATE characters SET selected=? WHERE id=? AND project_id=?').run(b.selected?1:0,b.id,id);
    } else if(b.action==='selectMany') {
     // 批量勾选逐条校验范围：不匹配的人物跳过并回传 id，不让整批因一人失败；取消勾选不设范围门槛。

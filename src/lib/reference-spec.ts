@@ -231,7 +231,20 @@ export type ActiveReferenceSpec = {
 
 // 生成上下文只允许取规格文本，且只用作品已确认的规格版本；
 // 同时报告：登记源文本或所属系列是否变化（需复核）、是否存在未确认的更新草稿。
+export type StyleChoice = { revision: number; source:string; title:string; language:string; structure:string }
+export function savedStyle(id:string) {
+	return db.prepare('SELECT revision, source, title, language, structure FROM project_style WHERE project_id=?').get(id) as StyleChoice|undefined
+}
+
 export function activeReferenceSpec(projectId: string): ActiveReferenceSpec | null {
+	const style = savedStyle(projectId)
+	if (style) {
+		if (!style.source) return null
+		const specText = ['语言风格',style.language,'章节设计',style.structure].join('\n')
+		const hash = createHash('sha256').update(specText).digest('hex')
+		return {seriesKey:style.source, series:style.title, specSha256:hash,combinedSha256:hash,specText,
+			methods:['语言风格','章节设计'],origin:'edited',volumes:1,version:style.revision,pendingVersion:null,drift:null,driftKind:null}
+	}
 	const pinned = db
 		.prepare('SELECT series_key AS seriesKey, combined_sha256 AS combinedSha256, spec_sha256 AS specSha256 FROM project_reference WHERE project_id = ?')
 		.get(projectId) as { seriesKey: string; combinedSha256: string; specSha256: string } | undefined
@@ -304,4 +317,35 @@ function confirmedSpecVersion(projectId: string): ProjectSpecVersion | null {
 		)
 		.get(projectId) as Parameters<typeof toVersion>[0] | undefined
 	return row ? toVersion(row) : null
+}
+
+export function styleSource(projectId:string, key:string) {
+	if (!key) return {source:'',title:'',language:'',structure:''}
+	if (key.startsWith('upload:')) {
+		const doc = db.prepare("SELECT title, substr(content,1,150000) AS sample FROM documents WHERE project_id=? AND id=? AND category='reference'").get(projectId,key.slice(7)) as {title:string;sample:string}|undefined
+		if (!doc?.sample?.trim()) throw new Error('没有可读取的参考小说。')
+		const paragraphs = doc.sample.split(/\n+/).map(line=>line.trim()).filter(Boolean)
+		const sentences = doc.sample.split(/[。！？!?]+/).map(s=>s.trim()).filter(Boolean)
+		const avg = Math.round(sentences.reduce((sum,s)=>sum+s.length,0)/Math.max(1,sentences.length))
+		const dialogue = Math.round(100*paragraphs.filter(p=>/[“「"]/.test(p)).length/paragraphs.length)
+		const breaks = paragraphs.filter(p=>/^第[一二三四五六七八九十百千万零〇两0-9]+[章节回]/.test(p)).length
+		return {source:key,title:doc.title,language:`参考样本平均句长约 ${avg} 字，含对白的段落约占 ${dialogue}%。${avg<25?'用短句推进动作，长句留给环境和内心。':'用连贯的复句铺陈情境，在转折处用短句落笔。'}${dialogue>30?'让人物在交谈中表露立场。':'用行动和细节承载情绪，克制解释性对白。'}`,
+			structure:`${breaks>=3?'参考每章约 '+Math.round(paragraphs.length/breaks)+' 段的叙事密度，按情节灵活调整。':'以一个核心冲突组织一章。'}${dialogue>30?'以对话中的分歧展开场景。':'从具体动作切入，逐步揭示人物处境。'}章尾让选择产生后果，带出下一章的问题。`}
+	}
+	const series = registeredReferenceSeries().find(s=>s.key===key)
+	if (!series?.spec) throw new Error('未找到该小说的抽象写作规格。')
+	const spec = db.prepare('SELECT spec_text AS text FROM reference_spec WHERE spec_sha256=?').get(series.spec.sha256) as {text:string}
+	return {source:key,title:series.name,...splitStyle(spec.text)}
+}
+
+export function splitStyle(text:string) {
+	const language:string[] = [], structure:string[] = []
+	let prose=false
+	for (const raw of text.split(/\n+/)) {
+		const line=raw.replace(/（支持：[^）]*）/g,'').replace(/^[#*\s-]+|\*\*/g,'').trim()
+		if (!line || /^基于《/.test(line)) continue
+		if (/^#/.test(raw)) {prose=/语言|文风|对白|修辞|描写|语体/.test(line);continue}
+		;(prose||/句式|语气|语体|句长|对白|感官|措辞|文风/.test(line)?language:structure).push(line)
+	}
+	return {language:language.join('\n').slice(0,8000)||'使用贴合人物身份的语气，以动作和对白体现动机。',structure:structure.join('\n').slice(0,8000)||'每章围绕一次选择推进，结尾留下新的悬念。'}
 }

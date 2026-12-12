@@ -11,6 +11,8 @@ import {
 	type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import type { ChapterSelection } from "@/lib/chapter-selection";
+import type { StoryThread } from "@/lib/story-threads";
 
 export type Chapter = {
 	id: string;
@@ -36,6 +38,7 @@ export type StoryPlan = {
 	historicalAnchors: Array<{ evidenceId: string; fact: string }>;
 	fictionBoundary: string[];
 	chapters: Chapter[];
+	threads?: StoryThread[];
 	humanReviewQuestions: string[];
 	/** 章纲产生时选定的剧情提案绑定；缺失或过期时确认与生成被阻止。 */
 	proposal?: { slot: number; revision: number; inputHash: string; title: string } | null;
@@ -93,6 +96,7 @@ export type StoryStateEntry = {
 
 type StoryStateConfirmation = {
 	expectedInputHash: string;
+	completedThreads?: string[];
 	storyState: Pick<StoryStateEntry, "summary" | "locations" | "relations" | "knowledge" | "threads">;
 };
 
@@ -177,6 +181,8 @@ export type PlanQueueState = {
 export type ChapterRequestResult = { ok: boolean; status: string; error: string };
 
 type SendResult = { ok: boolean; result: Record<string, unknown> | null; error: string };
+type SelectionChange = { action: "rewrite-selection"; fragment: string; instruction: string }
+	| { action: "replace-selection"; replacement: string };
 
 const idleQueue: QueueState = { ids: [], index: 0, phase: "idle", reason: "", autoAccept: false, regenerate: false };
 const idlePlanQueue: PlanQueueState = { ids: [], index: 0, running: false, done: 0, reason: "" };
@@ -208,7 +214,8 @@ type StoryValue = {
 		chapterId: string,
 		options?: { retry?: boolean; retryConfirmed?: boolean; regenerate?: boolean; regenerateConfirmed?: boolean },
 	) => Promise<ChapterRequestResult>;
-	saveChapter: (chapterId: string, content: string) => Promise<void>;
+	saveChapter: (chapterId: string, content: string) => Promise<boolean>;
+	changeChapterSelection: (chapterId: string, selection: ChapterSelection, change: SelectionChange) => Promise<SendResult>;
 	acceptChapter: (chapterId: string, confirmation?: StoryStateConfirmation) => Promise<{ ok: boolean; error: string }>;
 	startQueue: (chapterIds: string[], options?: { autoAccept?: boolean; regenerate?: boolean }) => Promise<void>;
 	stopQueue: () => void;
@@ -539,8 +546,26 @@ export function StoryProvider({
 				await reload();
 				setMessage("章节修改已保存；本章状态作废，需重新接受后才解锁后续章节。");
 			}
+			return sent.ok;
 		},
 		[send, reload],
+	);
+
+	const changeChapterSelection = useCallback(
+		async (chapterId: string, selection: ChapterSelection, change: SelectionChange) => {
+			const { action, ...values } = change;
+			const sent = await send(action, { chapterId, selection, ...values });
+			if (sent.ok && action === "replace-selection" && sent.result?.unchanged !== true) {
+				try {
+					await reload();
+					setMessage("已保存选区修改。本章故事状态需要重新确认，原稿可在上一版正文中查看。");
+				} catch {
+					fail("选区修改已保存，但正文刷新失败。请重新载入页面。");
+				}
+			}
+			return sent;
+		},
+		[send, reload, fail],
 	);
 
 	const acceptChapter = useCallback(
@@ -823,6 +848,7 @@ export function StoryProvider({
 			approvePlan,
 			runChapter,
 			saveChapter,
+			changeChapterSelection,
 			acceptChapter,
 			startQueue,
 			stopQueue,
@@ -855,6 +881,7 @@ export function StoryProvider({
 			approvePlan,
 			runChapter,
 			saveChapter,
+			changeChapterSelection,
 			acceptChapter,
 			startQueue,
 			stopQueue,

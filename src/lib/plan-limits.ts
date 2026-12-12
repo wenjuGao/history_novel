@@ -6,3 +6,6 @@ export const MAX_PLAN_CHAPTERS = 1000
 
 /** 章纲一次模型调用产出的章节数上限；计划章数超过它时自动分组逐组生成。 */
 export const OUTLINE_GROUP_SIZE = 10
+
+// 多卷长篇与生成上下文共用一个版本快照。
+export const MAX_PLAN_BYTES = 8 * 1024 * 1024

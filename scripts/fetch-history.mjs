@@ -7,7 +7,7 @@ import * as cheerio from 'cheerio'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const catalogPath = path.join(root, 'data/catalog/history-books.json')
-const outputRoot = path.join(root, 'data/local/corpus/wikisource')
+const outputRoot = path.resolve(process.env.HISTORY_CORPUS_DIR || path.join(root, 'data/local/corpus/wikisource'))
 const host = 'zh.wikisource.org'
 const userAgent = 'HistoryNovelResearchBot/0.1 (personal local corpus research)'
 const minimumIntervalMs = 1200

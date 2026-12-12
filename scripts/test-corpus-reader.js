@@ -18,9 +18,13 @@ window.corpusReaderTest = (async () => {
 	const first = await waitFor(() => document.querySelector('[aria-label="史料目录"] button'))
 	const firstName = first.querySelector('span:last-child')?.textContent
 	first.click()
+	const toc = await waitFor(() => document.querySelector('button[aria-label="卷目录"]'))
+	toc.click()
 	const navigation = await waitFor(() => document.querySelector('nav[aria-label="史料卷目录"]'))
-	const reading = await waitFor(() => document.querySelector('[aria-label="史料原文"]'))
-	await waitFor(() => reading.querySelector('article h3')?.textContent === firstName)
+	const original = () => document.querySelector('[aria-label="史料原文"]')
+	let reading = await waitFor(original)
+	const volumeHeading = () => original()?.parentElement?.previousElementSibling?.querySelector('h2')?.textContent
+	await waitFor(() => volumeHeading() === firstName)
 	check(navigation.scrollHeight > navigation.clientHeight, '卷目录未独立溢出')
 	check(reading.scrollHeight > reading.clientHeight, '正文未独立溢出')
 	reading.scrollTop = 500
@@ -34,10 +38,14 @@ window.corpusReaderTest = (async () => {
 	check(second, '缺少第二卷')
 	const secondName = second.querySelector('span:last-child')?.textContent
 	second.click()
-	await waitFor(() => reading.querySelector('article h3')?.textContent === secondName)
+	await waitFor(() => volumeHeading() === secondName)
+	reading = original()
+	await waitFor(() => !document.querySelector('nav[aria-label="史料卷目录"]'))
 	check(reading.scrollTop === 0, '切换卷目后正文未归顶')
 	reading.scrollTop = 400
-	second.click()
+	toc.click()
+	const current = await waitFor(() => document.querySelector('nav[aria-label="史料卷目录"] [aria-current="true"]'))
+	current.click()
 	check(reading.scrollTop === 0, '重复点击当前卷未归顶')
 	directoryTab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
 	check(Boolean(await waitFor(() => document.querySelector('[aria-label="史料目录"] button'))), '目录页未显示卷目')

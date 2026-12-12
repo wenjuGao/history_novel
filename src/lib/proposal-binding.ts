@@ -6,24 +6,34 @@ import { sha256, type ProposalBinding, type StoryPlan } from '@/lib/story-plan'
 
 // 剧情提案与章纲之间的绑定关系（REQ-051、REQ-056）：
 // 提案记录它当时依据的输入版本哈希，章纲记录它当时选定的提案槽位、修订号与同一份哈希。
-// 范围、人物、关系、虚构设定或已采用史实任一变化，就说明提案赖以成立的输入已经不同，必须回到提案步骤重来；
+// 旧提案继续校验原始快照，新提案只跟踪范围、分段和直接引用。
 // 写作规格版本的变化只作为复核提示，不作废选定（见 `proposalInputHash`）。
 
 export type { ProposalBinding }
 
-export function proposalInputHash(projectId: string): string | null {
+export function proposalInputHash(projectId: string, cited?: string[]): string | null {
 	const context = buildGenerationContext(projectId)
 	if (!context) return null
 	// 写作规格版本不进哈希：确认新规格版本只让既有方案提示复核（REQ-053 旧稿保留原版本），
 	// 不应把已选定的提案与章纲一并作废；规格版本记录在提案与方案快照里供界面核对。
+	// 新版提案只绑定直接引用的事实。按编号及来源一起核对，防止 E1 悄悄改指另一事件。
+	if (cited) {
+		const sources = new Map(context.evidence.map(item => [item.id, item]))
+		if (cited.some(id => !sources.has(id))) return null
+		return 'v2-' + sha256(JSON.stringify({
+			scope: context.scope, window: proposalWindow(projectId),
+			evidence: cited.map(id => sources.get(id)),
+		}))
+	}
 	const canonical = JSON.stringify({
 		scope: context.scope,
 		// 本段区间决定了提案依据哪一段事件，改区间即改依据（REQ-067）；作者录入只是方向，不进哈希。
-		window: proposalWindow(projectId),
+		window: context.storyArc ? null : proposalWindow(projectId),
 		characters: context.historicalCharacters,
 		relations: context.associationPreview,
 		fiction: context.fiction,
 		evidence: context.evidence.map((item) => ({ id: item.id, sourceEventId: item.sourceEventId ?? null, text: item.text })),
+		...(context.storyArc ? { storyArc: context.storyArc } : {}),
 	})
 	return sha256(canonical)
 }
@@ -40,8 +50,10 @@ export function selectedProposalBinding(projectId: string): ProposalBinding | nu
 export function proposalGateReason(projectId: string): string | null {
 	const binding = selectedProposalBinding(projectId)
 	if (!binding) return '请先在「剧情提案」步骤生成并选定一份提案，章纲需要绑定选定提案。'
-	const input = proposalInputHash(projectId)
-	if (!input) return '请先完成范围、史料人物与已采用事件配置，再重新选定剧情提案。'
+	const row = db.prepare('SELECT evidence_json FROM plot_proposals WHERE project_id = ? AND slot = ? AND revision = ?')
+		.get(projectId, binding.slot, binding.revision) as { evidence_json: string }
+	const input = proposalInputHash(projectId, binding.inputHash.startsWith('v2-') ? JSON.parse(row.evidence_json) : undefined)
+	if (!input) return '请检查作品范围、脉络人物及提案直接引用的史料，恢复有效依据后再继续。'
 	if (binding.inputHash !== input) return '选定提案所依据的范围、人物关系或已采用史实已变化，请回到「剧情提案」步骤重新生成或重新选定。'
 	return null
 }

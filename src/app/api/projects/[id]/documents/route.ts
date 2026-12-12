@@ -39,11 +39,12 @@ export async function POST(request: NextRequest, context: Context) {
   if (!content.trim() || content.includes("\u0000")) return NextResponse.json({ error: "文件不含有效文本。" }, { status: 400 });
   const filename = file.name.replace(/[\/\\\x00-\x1f]/g, "_").slice(0, 200);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const documentId = randomUUID();
   try {
-    db.prepare("INSERT INTO documents (id, project_id, category, title, filename, sha256, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(randomUUID(), id, category, filename, filename, sha256, content, new Date().toISOString());
+    db.prepare("INSERT INTO documents (id, project_id, category, title, filename, sha256, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(documentId, id, category, filename, filename, sha256, content, new Date().toISOString());
   } catch (error) {
     if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) return NextResponse.json({ error: "该资料已导入此作品。" }, { status: 409 });
     return NextResponse.json({ error: "保存资料失败。" }, { status: 500 });
   }
-  return NextResponse.json({ ok: true }, { status: 201 });
+  return NextResponse.json({ ok: true, documentId, title: filename }, { status: 201 });
 }

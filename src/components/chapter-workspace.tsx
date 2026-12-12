@@ -1,5 +1,7 @@
 "use client";
 
+import { ChapterNarration } from "./chapter-narration";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, CircleStop, Download, History, Layers, ListChecks, LoaderCircle, PencilLine, Plus, RefreshCw, RotateCcw, Save, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,9 +16,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useStory, type Chapter, type ChapterBackup, type ChapterDraft, type StoryStateEntry } from "@/components/story-provider";
+import { ChapterSelectionEditor } from "@/components/chapter-selection-editor";
+import { StoryThreadsPanel } from "@/components/panels/story-threads-panel";
+import { isThreadMarker, threadIssues, threadMarker, threadPhaseNames, threadTasks } from "@/lib/story-threads";
 import { cn } from "@/lib/utils";
 import { MAX_PLAN_CHAPTERS } from "@/lib/plan-limits";
-import type { ChapterStoryState } from "@/lib/chapter-state";
+import { prefillChapterState } from "@/lib/chapter-prefill";
 
 const READING_SIZES = { cozy: "15px", book: "17px", large: "19px" } as const;
 type ReadingSize = keyof typeof READING_SIZES;
@@ -114,6 +119,7 @@ export function ChapterWorkspace({
 	const story = useStory();
 	const { data, plan, status } = story;
 	const [view, setView] = useState<"outline" | "reading">(initialView ?? "outline");
+	const [focused,setFocused] = useState(false);
 	const [readingSize, setReadingSize] = useState<ReadingSize>("book");
 	const [retryConfirmed, setRetryConfirmed] = useState<Record<string, boolean>>({});
 	const [activeId, setActiveId] = useState<string | null>(null);
@@ -138,9 +144,9 @@ export function ChapterWorkspace({
 			if (initialChapterId && plan?.chapters.some((chapter) => chapter.id === initialChapterId)) {
 				return initialChapterId;
 			}
-			return plan?.chapters[0]?.id ?? null;
+			return plan?.chapters.find(c=>!data?.chapters.some(d=>d.chapterId===c.id&&d.status==="accepted"))?.id ?? plan?.chapters[0]?.id ?? null;
 		});
-	}, [plan, initialChapterId]);
+	}, [plan, initialChapterId,data]);
 
 	// 切章只重置右栏自身的滚动位置：目录与正文各自滚动，页面滚动量不参与。
 	useEffect(() => {
@@ -167,7 +173,7 @@ export function ChapterWorkspace({
 	if (!plan || !data) {
 		return (
 			<p className="text-[13px] leading-relaxed text-muted-foreground">
-				这部作品还没有故事方案。请先在左侧完成「生成策略」步骤并人工确认方案。
+				还没有章节。<Link className="underline" href={`/projects/${projectId}/setup/outline`}>先规划第一批章节 →</Link>
 			</p>
 		);
 	}
@@ -317,14 +323,14 @@ export function ChapterWorkspace({
 		});
 	}
 
-	function addChapter() {
+	function addChapter(after = plan?.chapters.length ? plan.chapters.length - 1 : -1) {
 		story.updatePlan((current) => {
 			if (current.chapters.length >= MAX_PLAN_CHAPTERS) return current;
 			const id = `chapter-${crypto.randomUUID().slice(0, 8)}`;
 			return {
 				...current,
 				chapters: [
-					...current.chapters,
+					...current.chapters.slice(0, after + 1),
 					{
 						id,
 						title: "新章节",
@@ -336,6 +342,7 @@ export function ChapterWorkspace({
 						fiction: ["新增人物、对白及情节均为虚构。"],
 						endingHook: "",
 					},
+					...current.chapters.slice(after + 1),
 				],
 				scope: { ...current.scope, plannedChapters: current.chapters.length + 1 },
 			};
@@ -431,7 +438,7 @@ export function ChapterWorkspace({
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<Tabs value={view} onValueChange={(value) => setView(value as "outline" | "reading")}>
 					<TabsList>
-						<TabsTrigger value="outline">目录</TabsTrigger>
+						<TabsTrigger value="outline">目录与批量操作</TabsTrigger>
 						<TabsTrigger value="reading">正文</TabsTrigger>
 					</TabsList>
 				</Tabs>
@@ -458,6 +465,7 @@ export function ChapterWorkspace({
 				<div className="flex items-center gap-1.5">
 					{view === "reading" && (
 						<div className="flex items-center gap-1" role="group" aria-label="正文字号">
+							<Button size="xs" variant="ghost" aria-pressed={focused} onClick={()=>setFocused(!focused)}>{focused?"退出专注":"专注模式"}</Button>
 							{(Object.keys(READING_SIZES) as ReadingSize[]).map((size) => (
 								<button
 									type="button"
@@ -503,13 +511,14 @@ export function ChapterWorkspace({
 				</Alert>
 			)}
 
-			{view === "outline" && !story.approvalMatches && (
+			{!story.approvalMatches && (
 				<Alert className="mb-1">
 					<AlertDescription className="flex flex-col gap-2">
-						<p>章节目录已存为新版（或模型与计费口径变化），方案级人工确认随之失效；已接受章节的正文与故事状态保留不变，不需要重新生成。</p>
+						<p>生成前请核对章节规划与史料。点击生成会使用百炼额度。<Link className="underline" href={`/projects/${projectId}/setup/outline`}>查看规划</Link>
+							{story.data?.proposalIssue || story.evidenceIssues.join("；")}</p>
 						<label className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
 							<Checkbox className="mt-0.5" checked={approvalConfirmed} onCheckedChange={(value) => setApprovalConfirmed(value === true)} />
-							<span>我确认在本页重新确认沿用上一版的史料核对与资料外发口径</span>
+							<span>已核对当前方案与引用，同意将写作所需的章节、人物及史料发送至百炼</span>
 						</label>
 						<Button
 							size="sm"
@@ -525,7 +534,7 @@ export function ChapterWorkspace({
 							}
 							onClick={() => void confirmPlanHere()}
 						>
-							<Check size={15} /> 就地确认方案与资料外发
+							<Check size={15} /> 确认写作方案与资料外发
 						</Button>
 					</AlertDescription>
 				</Alert>
@@ -691,6 +700,7 @@ export function ChapterWorkspace({
 				</section>
 			)}
 
+			{view === "outline" && <StoryThreadsPanel />}
 			{view === "outline" &&
 				plan.chapters.map((chapter, index) => {
 					const draft = drafts.get(chapter.id);
@@ -748,6 +758,9 @@ export function ChapterWorkspace({
 								{draft?.needsReview === 1 && <Badge variant="warning">前文变更待复核</Badge>}
 								<Button variant="ghost" size="icon-xs" aria-label="上移章节" disabled={index === 0 || story.busy || story.queueRunning} onClick={() => moveChapter(index, -1)}>
 									<ArrowUp />
+								</Button>
+								<Button variant="ghost" size="icon-xs" aria-label="在本章之后插入章节" disabled={story.busy || story.queueRunning || plan.chapters.length >= MAX_PLAN_CHAPTERS} onClick={() => addChapter(index)}>
+									<Plus />
 								</Button>
 								<Button
 									variant="ghost"
@@ -810,7 +823,7 @@ export function ChapterWorkspace({
 								</div>
 							</div>
 							<div className="flex flex-col gap-1.5">
-								<Label htmlFor={`${chapter.id}-synopsis`}>本章梗概</Label>
+								<Label htmlFor={`${chapter.id}-synopsis`}>本章叙事任务与梗概</Label>
 								<Textarea
 									id={`${chapter.id}-synopsis`}
 									rows={2}
@@ -921,7 +934,7 @@ export function ChapterWorkspace({
 			{view === "outline" && (
 				<div className="flex flex-col gap-2">
 					<div className="flex flex-wrap items-center gap-2">
-						<Button variant="outline" size="sm" disabled={story.busy || story.queueRunning || plan.chapters.length >= MAX_PLAN_CHAPTERS} onClick={addChapter}>
+						<Button variant="outline" size="sm" disabled={story.busy || story.queueRunning || plan.chapters.length >= MAX_PLAN_CHAPTERS} onClick={() => addChapter()}>
 							<Plus size={15} /> 添加章节
 						</Button>
 						<label className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground">
@@ -938,7 +951,7 @@ export function ChapterWorkspace({
 							{planning ? "生成中…" : "AI 续设下一章"}
 						</Button>
 						{story.dirty && (
-							<Button size="sm" disabled={story.busy || story.hasRunningChapter || story.queueRunning} onClick={() => void story.savePlan()}>
+							<Button size="sm" disabled={story.busy || story.hasRunningChapter || story.queueRunning || threadIssues(plan.threads ?? [], plan.chapters).length > 0} onClick={() => void story.savePlan()}>
 								<Save size={15} /> 保存章节目录
 							</Button>
 						)}
@@ -959,7 +972,7 @@ export function ChapterWorkspace({
 			{view === "reading" && activeChapter && (
 				<div className="flex min-h-0 flex-1 gap-4">
 					{/* 正文视图左右两栏各占一条纵向滚动：滚正文不动目录，目录超出只在自己内部滚；640px 以下回退为折叠章节条。 */}
-					<aside className="sticky top-0 hidden min-h-0 w-40 shrink-0 flex-col gap-1.5 sm:flex lg:w-56">
+					{!focused && <aside className="sticky top-0 hidden min-h-0 w-40 shrink-0 flex-col gap-1.5 sm:flex lg:w-56">
 						<p className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">正文目录 · {plan.chapters.length} 章</p>
 						<nav aria-label="正文章节目录" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain pr-1">
 							{plan.chapters.map((chapter, index) => (
@@ -974,7 +987,7 @@ export function ChapterWorkspace({
 								/>
 							))}
 						</nav>
-					</aside>
+					</aside>}
 					<div ref={contentTop} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
 						<Collapsible open={tocOpen} onOpenChange={setTocOpen} className="sticky top-0 z-10 -mx-1 hidden flex-col gap-1.5 bg-background px-1 pb-1.5 max-sm:flex">
 							<CollapsibleTrigger asChild>
@@ -1005,7 +1018,21 @@ export function ChapterWorkspace({
 							</CollapsibleContent>
 						</Collapsible>
 						<ReadingPane chapter={activeChapter} size={readingSize} />
+						{drafts.get(activeChapter.id)?.status==="accepted" && <div className="mx-auto py-4">
+							{chapters.indexOf(activeChapter)<chapters.length-1
+								? <Button onClick={()=>selectChapter(chapters[chapters.indexOf(activeChapter)+1].id)}>进入下一章 →</Button>
+								: <Link className="text-sm underline" href={`/projects/${projectId}/setup/outline`}>继续规划章节 →</Link>}
+						</div>}
 					</div>
+					{!focused && <aside className="hidden w-56 shrink-0 flex-col gap-4 overflow-y-auto rounded-lg border bg-card p-4 text-sm lg:flex">
+						<h2 className="font-serif text-lg">创作助手</h2>
+						<section><strong>本章目标</strong><p className="mt-1 leading-6 text-muted-foreground">{activeChapter.synopsis}</p></section>
+						<section><strong>视角与时间</strong><p>{[activeChapter.pov,activeChapter.time].filter(Boolean).join(" · ") || "尚未指定"}</p></section>
+						<section><strong>史料来源</strong>{activeChapter.historyEvidence.length?activeChapter.historyEvidence.map(id=><p key={id}>{data.evidence.find(e=>e.evidenceId===id)?.title??id}</p>):<p>无直接史料引用</p>}</section>
+						<section><strong>伏笔与承接</strong>{threadTasks(plan.threads??[],activeChapter.id).map(t=><p key={t.id}>{threadPhaseNames[t.phase]} · {t.title}</p>)}<p className="mt-1 text-muted-foreground">{activeChapter.endingHook}</p></section>
+						<Link href={`/projects/${projectId}/setup/people`} className="underline">人物与关系</Link>
+						<Link href={`/projects/${projectId}/setup/outline`} className="underline">调整章节规划</Link>
+					</aside>}
 				</div>
 			)}
 
@@ -1129,26 +1156,26 @@ const stateBuckets = [
 
 function ChapterAcceptance({ draft, disabled = false }: { draft: ChapterDraft; disabled?: boolean }) {
 	const story = useStory();
-	const [form, setForm] = useState<{ inputHash: string; summary: string; locations: string; relations: string; knowledge: string; threads: string } | null>(null);
+	const [form, setForm] = useState<{ inputHash: string; suggested: boolean; summary: string; locations: string; relations: string; knowledge: string; threads: string; completed: string[] } | null>(null);
 	const [error, setError] = useState("");
 	const busy = story.busy || story.queueRunning;
+	const tasks = threadTasks(story.data?.plan?.threads ?? [], draft.chapterId);
 	const action = draft.status === "draft" ? "接受本章" : draft.needsReview ? "复核并接受本章" : "编辑故事状态";
 	function openForm(open: boolean) {
 		if (busy) return;
 		if (!open) { setForm(null); return; }
-		const confirmed = story.data?.storyStates.find((item) => item.chapterId === draft.chapterId && item.draftInputHash === draft.inputHash);
-		let initial: ChapterStoryState | undefined = confirmed;
-		if (!initial && draft.metaJson) {
-			try { initial = (JSON.parse(draft.metaJson) as { storyState?: ChapterStoryState }).storyState; } catch { /* 旧稿元信息无法读取时由作者填写。 */ }
-		}
+		const chapter = story.data?.plan?.chapters.find((item) => item.id === draft.chapterId);
+		const { initial, suggested, confirmed } = prefillChapterState(draft, chapter, story.data?.storyStates ?? []);
 		setError("");
 		setForm({
 			inputHash: draft.inputHash,
-			summary: initial?.summary ?? "",
-			locations: initial?.locations?.join("\n") ?? "",
-			relations: initial?.relations?.join("\n") ?? "",
-			knowledge: initial?.knowledge?.join("\n") ?? "",
-			threads: initial?.threads?.join("\n") ?? "",
+			suggested,
+			summary: initial.summary,
+			locations: initial.locations.join("\n"),
+			relations: initial.relations.join("\n"),
+			knowledge: initial.knowledge.join("\n"),
+			threads: initial.threads.filter((line) => !isThreadMarker(line)).join("\n"),
+			completed: tasks.filter((task) => confirmed?.threads.includes(threadMarker(task.id, task.phase))).map((task) => task.id),
 		});
 	}
 	async function confirm() {
@@ -1156,6 +1183,7 @@ function ChapterAcceptance({ draft, disabled = false }: { draft: ChapterDraft; d
 		const lines = (value: string) => value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
 		const result = await story.acceptChapter(draft.chapterId, {
 			expectedInputHash: form.inputHash,
+			completedThreads: form.completed,
 			storyState: { summary: form.summary, locations: lines(form.locations), relations: lines(form.relations), knowledge: lines(form.knowledge), threads: lines(form.threads) },
 		});
 		if (result.ok) setForm(null);
@@ -1169,24 +1197,35 @@ function ChapterAcceptance({ draft, disabled = false }: { draft: ChapterDraft; d
 					<Check size={15} /> {action}
 				</Button>
 			</DialogTrigger>
-			<DialogContent className="max-h-[85dvh] overflow-y-auto">
+			<DialogContent className="max-h-[85dvh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-xl">
 				<DialogHeader>
 					<DialogTitle>确认本章故事状态</DialogTitle>
-					<DialogDescription>后续章节会使用这里确认的内容。请对照已保存正文填写章节结束时的状态。</DialogDescription>
+					<DialogDescription>
+						{form?.suggested ? "部分内容根据正文和章纲预填，请核对。" : "已载入本章故事状态。"}
+						可直接确认或修改后确认，后续章节将沿用这些内容。
+					</DialogDescription>
 				</DialogHeader>
 				{form && (
-					<form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void confirm(); }}>
-						<div className="space-y-1">
-							<Label htmlFor="chapter-state-summary">本章摘要</Label>
-							<Textarea id="chapter-state-summary" required maxLength={4000} value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} />
-						</div>
-						<p className="text-xs text-muted-foreground">以下各项按需填写，每行一条。</p>
-						{stateBuckets.map(({ key, label }) => (
-							<div className="space-y-1" key={key}>
-								<Label htmlFor={`chapter-state-${key}`}>{label}</Label>
-								<Textarea id={`chapter-state-${key}`} rows={2} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
+					<form className="flex min-h-0 flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void confirm(); }}>
+						<div className="grid gap-3 overflow-y-auto p-1">
+							<div className="space-y-1">
+								<Label htmlFor="chapter-state-summary">本章摘要</Label>
+								<Textarea id="chapter-state-summary" required maxLength={4000} value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} />
 							</div>
-						))}
+							<p className="text-xs text-muted-foreground">以下各项每行一条，可留空。</p>
+							{stateBuckets.map(({ key, label }) => (
+								<div className="space-y-1" key={key}>
+									<Label htmlFor={`chapter-state-${key}`}>{label}</Label>
+									<Textarea id={`chapter-state-${key}`} rows={2} placeholder="暂无明确线索" value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
+								</div>
+							))}
+							{tasks.length > 0 && <fieldset className="grid gap-2 text-sm"><legend>正文已落实的伏笔</legend>
+								{tasks.map((task) => <label key={task.id} className="flex items-center gap-2">
+									<Checkbox checked={form.completed.includes(task.id)} onCheckedChange={(checked) => setForm({ ...form, completed: checked ? [...form.completed, task.id] : form.completed.filter((id) => id !== task.id) })} />
+									{threadPhaseNames[task.phase]} · {task.title}
+								</label>)}
+							</fieldset>}
+						</div>
 						{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 						<DialogFooter><Button type="submit" disabled={busy || !form.summary.trim()}>确认并接受本章</Button></DialogFooter>
 					</form>
@@ -1212,7 +1251,7 @@ function StateEntry({ entry }: { entry: StoryStateEntry }) {
 			{entry.staleReason && <p className="text-[11px] leading-relaxed text-warning">{entry.staleReason}</p>}
 			{entry.summary && <p className="text-[11px] leading-relaxed text-muted-foreground">{entry.summary}</p>}
 			{stateBuckets.map((bucket) => {
-				const items = entry[bucket.key];
+				const items = bucket.key === "threads" ? entry.threads.filter((line) => !isThreadMarker(line)) : entry[bucket.key];
 				if (!items.length) return null;
 				return (
 					<p className="text-[11px] leading-relaxed text-muted-foreground" key={bucket.key}>
@@ -1305,6 +1344,69 @@ function ChapterJump({
 	);
 }
 
+function RegenerateBody({ draft, dirty = false }: { draft: ChapterDraft; dirty?: boolean }) {
+	const story = useStory();
+	const [confirming, setConfirming] = useState(false);
+	const [error, setError] = useState("");
+	const [submitting, setSubmitting] = useState(false);
+	const chapters = story.plan?.chapters ?? [];
+	const index = chapters.findIndex((chapter) => chapter.id === draft.chapterId);
+	const accepted = new Set(story.data?.chapters
+		.filter((item) => item.status === "accepted" && item.needsReview !== 1)
+		.map((item) => item.chapterId));
+	const previous = chapters.slice(0, index).find((item) => !accepted.has(item.id));
+
+	function blockedReason() {
+		if (dirty) return "请先保存本章修改。";
+		if (story.dirty) return "请先保存章节目录。";
+		if (story.data?.proposalIssue || story.evidenceIssues.length) return "请先核对章节规划和引用史料。";
+		if (!story.approvalMatches) return "请先确认写作方案与资料外发。";
+		if (previous) return "请先复核并接受《" + previous.title + "》。";
+		if (story.busy || story.hasRunningChapter || story.busyChapter !== null || story.queueRunning || story.planQueue.running)
+			return "请等待当前任务完成。";
+		return "";
+	}
+	const reason = blockedReason();
+
+	async function regenerate() {
+		if (reason || submitting) return;
+		setSubmitting(true);
+		setError("");
+		try {
+			const result = await story.runChapter(draft.chapterId, { regenerate: true, regenerateConfirmed: true });
+			if (!result.ok) setError(result.error);
+			else setConfirming(false);
+		} finally {
+			setSubmitting(false);
+		}
+	}
+
+	return (
+		<div className="flex flex-col gap-2">
+			<div className="flex flex-wrap items-center gap-2">
+				<Button size="sm" variant="outline" disabled={Boolean(reason) || submitting}
+					aria-expanded={confirming} onClick={() => { setError(""); setConfirming(!confirming); }}>
+					<RefreshCw size={15} /> 重新生成本章正文
+				</Button>
+				{reason && !submitting && <span className="text-xs text-muted-foreground">{reason}</span>}
+			</div>
+			{confirming && (
+				<div className="grid gap-2 rounded-md border bg-muted/30 p-3 text-sm">
+					<p>将按当前章纲从头重写第 {index + 1} 章，消耗百炼额度。旧正文会先归档，可恢复。新稿需重新接受，后续已写章节将标为待复核。</p>
+					<div className="flex gap-2">
+						<Button size="sm" disabled={Boolean(reason) || submitting} onClick={() => void regenerate()}>
+							{submitting ? "正在提交…" : "确认重新生成"}
+						</Button>
+						<Button size="sm" variant="ghost" disabled={submitting} onClick={() => setConfirming(false)}>取消</Button>
+					</div>
+					{error && <p role="alert" className="text-destructive">{error}</p>}
+				</div>
+			)}
+			{!dirty && <DraftBackup chapterId={draft.chapterId} summary={draft} />}
+		</div>
+	);
+}
+
 function ReadingPane({
 	chapter,
 	size,
@@ -1329,7 +1431,11 @@ function ReadingPane({
 			<article className="mx-auto flex w-full max-w-[var(--reading-measure)] flex-col gap-4 rounded-md border border-border bg-card px-8 py-10 text-center">
 				<h3 className="font-serif text-[18px] text-foreground">{chapter.title || "未命名章节"}</h3>
 				<p className="text-[12px] leading-relaxed text-muted-foreground">
-					本章还没有正文。切回「目录」生成本章；生成中的正文会在这里逐步出现，刷新或关闭页面都不会丢失。
+					{chapter.synopsis}
+				</p>
+				{draft && <DraftBackup key={chapter.id} chapterId={chapter.id} summary={draft} />}
+				{!draft && <Button className="self-center" disabled={!story.approvalMatches || story.busy || story.dirty || story.hasRunningChapter || story.queueRunning || story.planQueue.running || Boolean(data?.proposalIssue) || !!story.evidenceIssues.length || !!story.busyChapter} onClick={()=>void story.runChapter(chapter.id)}>生成本章正文</Button>}
+				<p className="text-xs text-muted-foreground">{draft?.status==="generating" ? "正在生成正文…" : draft ? "请在目录中核对生成状态。" : !story.approvalMatches ? "请先在上方确认写作方案。" : "生成后可在这里编辑并接受本章。"}
 				</p>
 			</article>
 		);
@@ -1363,6 +1469,13 @@ function ReadingPane({
 				</Alert>
 			)}
 
+			{draft.status === "accepted" && !revising && (
+				<RegenerateBody key={chapter.id + draft.updatedAt} draft={draft} />
+			)}
+			{draft.status === "failed-or-unknown" && <DraftBackup key={chapter.id} chapterId={chapter.id} summary={draft} />}
+			{draft.status !== "generating" && draft.status !== "draft" && !revising && (
+				<ChapterNarration key={chapter.id} text={draft.content} />
+			)}
 			<StoryStateCard chapterId={chapter.id} chapterNumber={index + 1} />
 
 			{draft.status === "generating" && (
@@ -1370,7 +1483,7 @@ function ReadingPane({
 			)}
 
 			{draft.status === "draft" || revising ? (
-				<DraftEditor chapterId={chapter.id} size={size} />
+				<DraftEditor key={chapter.id} chapterId={chapter.id} size={size} />
 			) : draft.status === "generating" ? (
 				<StreamingBody text={draft.content} fontSize={READING_SIZES[size]} />
 			) : (
@@ -1466,32 +1579,46 @@ function MetaPanel({ metaJson }: { metaJson: string }) {
 
 function DraftEditor({ chapterId, size }: { chapterId: string; size: ReadingSize }) {
 	const story = useStory();
-	const { data, plan } = story;
-	const draft = data?.chapters.find((item) => item.chapterId === chapterId);
-	const chapter = plan?.chapters.find((item) => item.id === chapterId);
-	const [value, setValue] = useState("");
-
-	useEffect(() => {
-		if (draft && draft.status !== "generating") setValue(draft.content);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [chapterId, draft?.status]);
+	const draft = story.data?.chapters.find((item) => item.chapterId === chapterId);
+	const cacheKey = "novel-draft-"+story.data?.planHash+"-"+chapterId;
+	const [localEdit, setLocalEdit] = useState<{ base: string; value: string } | null>(() => {
+		try {
+			const stored = JSON.parse(localStorage.getItem(cacheKey) || "null");
+			return stored && typeof stored.value==="string" && stored.base===draft?.content ? stored : null;
+		} catch { return null }
+	});
+	function clearDraft() {
+		setLocalEdit(null);
+		localStorage.removeItem(cacheKey);
+	}
+	if (!draft) return null;
+	const value = localEdit?.value ?? draft.content;
+	const dirty = value.replace(/\r\n?/g, "\n") !== draft.content.replace(/\r\n?/g, "\n");
+	const changedRemotely = dirty && localEdit?.base !== draft.content;
 
 	return (
 		<div className="flex flex-col gap-3">
-			<Textarea
-				aria-label={`${chapter?.title ?? "本章"} 草稿`}
-				className="min-h-[30rem] whitespace-pre-wrap font-serif text-foreground"
-				style={{ fontSize: READING_SIZES[size], lineHeight: 1.9 }}
-				maxLength={100000}
+			<RegenerateBody key={draft.updatedAt + String(dirty)} draft={draft} dirty={dirty} />
+			<ChapterNarration text={value} />
+			<ChapterSelectionEditor
+				draft={draft}
+				fontSize={READING_SIZES[size]}
 				value={value}
-				onChange={(event) => setValue(event.target.value)}
+				onChange={(text) => {
+					const edit = { base: localEdit?.base ?? draft.content, value:text };
+					setLocalEdit(edit);
+					try { localStorage.setItem(cacheKey,JSON.stringify(edit)) } catch { /* 仍可手动保存 */ }
+				}}
+				onSaved={clearDraft}
 			/>
 			<div className="flex flex-wrap items-center gap-2">
-				<Button variant="outline" size="sm" disabled={story.busy || story.queueRunning} onClick={() => void story.saveChapter(chapterId, value)}>
+				<Button variant="outline" size="sm" disabled={story.busy || story.queueRunning || changedRemotely} onClick={() => {
+					void story.saveChapter(chapterId, value).then((saved) => { if (saved) clearDraft(); });
+				}}>
 					<Save size={15} /> 保存修改
 				</Button>
-				{draft?.status === "draft" && <ChapterAcceptance key={chapterId} draft={draft} disabled={value !== draft.content} />}
-				{draft && value !== draft.content && <span className="text-[11px] text-muted-foreground">保存正文后可以确认故事状态。</span>}
+				{draft.status === "draft" && <ChapterAcceptance key={chapterId} draft={draft} disabled={dirty} />}
+				{dirty && <span className="text-[11px] text-muted-foreground">{changedRemotely ? "已保存正文有新版本。请先复制当前修改，再重新载入并合并。" : "保存正文后可以确认故事状态。"}</span>}
 				{story.queueRunning && (
 					<span role="status" className="text-[11px] leading-relaxed text-muted-foreground">
 						批量队列进行中，本页暂不修改草稿或接受章节；队列停下后再人工处理。

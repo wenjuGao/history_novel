@@ -18,11 +18,13 @@ export function openDatabase() {
 	sqliteVec.load(database)
 	database.pragma('journal_mode = WAL')
 	database.pragma('foreign_keys = ON')
-	for (const file of readdirSync(migrationDirectory).filter((name) => name.endsWith('.sql')).sort()) {
-		database.exec(readFileSync(path.join(migrationDirectory, file), 'utf8'))
-	}
-	applyAddedColumns(database)
-	applyEvidenceReviewMigration(database)
+	database.transaction(() => {
+		for (const file of readdirSync(migrationDirectory).filter((name) => name.endsWith('.sql')).sort()) {
+			database.exec(readFileSync(path.join(migrationDirectory, file), 'utf8'))
+		}
+		applyAddedColumns(database)
+		applyEvidenceReviewMigration(database)
+	}).immediate()
 	return { database, dataDirectory }
 }
 

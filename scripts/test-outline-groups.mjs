@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { spawn } from 'node:child_process'
+
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import Database from 'better-sqlite3'
@@ -150,10 +150,10 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 	async function start() {
 		server = spawn(
 			process.execPath,
-			['--import', fileURLToPath(import.meta.url), 'node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', String(port)],
+			['--import', import.meta.url, 'node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', String(port)],
 			{
 				cwd: process.cwd(),
-				detached: true,
+				detached: process.platform !== 'win32', windowsHide: true,
 				env: {
 					...process.env,
 					HISTORY_TEST_BUILD: '1',
@@ -193,7 +193,8 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 	async function stop() {
 		if (!server || server.exitCode !== null) return
 		const exited = once(server, 'exit')
-		process.kill(-server.pid, 'SIGTERM')
+		if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true })
+		else process.kill(-server.pid, 'SIGTERM')
 		await exited
 	}
 
@@ -224,6 +225,82 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		rmSync(truncateFlag, { force: true })
 		await start()
 		// 证据按计划章数配齐（每组只从 unusedEvidenceIds 取材），好让「正常路径」逐项可核对；超容量与取样截断另有专门断言。
+		const quick = (await call('/api/projects', {name:'快速创作'}, 201)).project.id
+		const q = '/api/projects/' + quick
+		await call(q+'/scope',{startYear:900,endYear:910,region:'汴州',idea:{revision:0,brief:'归乡',mode:'历史演义',target:100}},200,'PUT')
+		const quickRefs = await call(q+'/references')
+		assert.equal(quickRefs.pinned, null)
+		assert.equal(quickRefs.style.source, '')
+		const quickPreview = await call(q+'/proposals',{action:'preview',brief:'以兄妹双视角交替叙述'})
+		assert.equal(quickPreview.prompt.user.authorBrief, '以兄妹双视角交替叙述')
+		assert.equal(quickPreview.prompt.user.writingSpecification, '')
+		await call(q+'/speech',{text:'未经同意不得外发'},403)
+		const options = await call(q+'/proposals')
+		assert.equal(options.suggestions.length,3)
+		await call(q+'/proposals',{action:'compose',inputHash:options.inputHash,revisions:'',proposal:options.suggestions[0]})
+		assert.equal((await call(q+'/arc')).plan.volumes.length,4)
+		const stage = async (end,expectedVersion)=>(await call(q+'/outline',{action:'stage',plannedChapters:100,expectedVersion,end})).plan
+		const ten = await stage(10,0)
+		assert.equal(ten.chapters.length,10)
+		ten.chapters[0].title='作者手动改过的标题'
+		await call(q+'/outline',{expectedVersion:0,plan:ten},200,'PUT')
+		const volume = await stage(25,1)
+		assert.equal(volume.chapters.length,25)
+		assert.deepEqual(volume.chapters.slice(0,10),ten.chapters)
+		await call(q+'/outline',{expectedVersion:1,plan:volume},200,'PUT')
+		volume.chapters.push({...volume.chapters[24],id:'chapter-insert'})
+		await call(q+'/outline',{expectedVersion:2,volumeRevision:2,shift:{index:0,delta:1},plan:volume},200,'PUT')
+		assert.equal((await call(q+'/arc')).plan.volumes[0].chapters,26)
+		assert.equal((await call(q+'/story')).plan.chapters.length,26)
+		await call(q+'/outline',{action:'stage',expectedVersion:1,plannedChapters:101,end:40},409)
+		const quickBefore = await call(q+'/arc')
+		const quickConfirm = {action:'confirm',plan:quickBefore.plan,version:0,brief:'归乡',nodes:[]}
+		const quickConfirmed = await call(q+'/arc',quickConfirm,200,'PUT')
+		assert.equal(quickConfirmed.plan.revision,quickBefore.plan.revision+1)
+		assert.equal(quickConfirmed.arc.version,1)
+		await call(q+'/arc',{...quickConfirm,plan:quickConfirmed.plan},409,'PUT')
+		await call(q+'/arc',{...quickConfirm,version:1},409,'PUT')
+		const quickAfter = await call(q+'/arc')
+		assert.equal(quickAfter.plan.revision,quickConfirmed.plan.revision)
+		assert.equal(quickAfter.arc.version,1)
+		const fresh = (await call('/api/projects', { name: '先故事后史料' }, 201)).project.id
+		const root = '/api/projects/' + fresh
+		await call(root + '/scope', { startYear: 900, endYear: 910, region: '汴州' }, 200, 'PUT')
+		const refs = await call(root + '/references')
+		if (refs.pinned && refs.pinned.version === null) await call(root + '/references', { action: 'confirmSpec', version: refs.pinned.pendingVersion })
+		await call(root + '/proposals', { action: 'local', brief: '商人一家失散后重逢' })
+		await call(root + '/proposals', { action: 'select', slot: 1 })
+		assert.equal((await call(root + '/outline', { action: 'skeleton', plannedChapters: 100 })).chapters, 100)
+		const freshStory = await call(root + '/story')
+		assert.equal(freshStory.proposalIssue, null)
+		assert.ok(freshStory.plan.chapters.every(c => !c.historyEvidence.length && c.fiction.length))
+		const settings = { revision: 0, mode: '历史演义', levels: {}, volumes: [{goal:'失散',chapters:8},{goal:'重逢',chapters:12}] }
+		await call(root + '/arc', {action:'volumes',plan:settings}, 200, 'PUT')
+		await call(root + '/arc', {action:'volumes',plan:settings}, 409, 'PUT')
+		await call(root + '/arc', {version:0, brief:'一场离别',nodes:[{id:'bridge',eventId:null,title:'故人归来',connection:'旧约',personIds:[]}]}, 200,'PUT')
+		assert.equal((await call(root + '/outline', {action:'skeleton'})).chapters, 20)
+		assert.match((await call(root + '/story')).plan.chapters[8].synopsis, /重逢/)
+		const sparse = await seedStoryPlan(base, {name:'两条史料跨组扩写',plannedChapters:25})
+		assert.equal(sparse.state.plan.chapters.length,25)
+		const firstBatch = await call(sparse.routes.outline,{action:'generate-group',plannedChapters:15,from:1,accumulated:[],allowExternalTransfer:true})
+		assert.equal(firstBatch.done,false)
+		const lastBatch = await call(sparse.routes.outline,{action:'generate-group',plannedChapters:15,from:11,accumulated:firstBatch.chapters,book:firstBatch.book,allowExternalTransfer:true})
+		assert.equal(lastBatch.accepted,true)
+		assert.equal(lastBatch.plan.chapters.length,15)
+		const prior = (await call(sparse.routes.proposals)).evidence
+		await call(sparse.routes.events,{action:'add', title:'补录早年记事', kind:'historical', start:900,end:900,documentId:sparse.documentId,evidence:sparse.chronicled,confirmed:true,participants:[]})
+		const updated = await call(sparse.routes.proposals)
+		assert.equal(updated.selected.stale,false)
+		assert.deepEqual(updated.evidence.filter(e => e.id !== 'E3'),prior)
+		assert.equal((await call(sparse.routes.story)).proposalIssue,null)
+		const material = (await call(sparse.routes.outline)).evidence[0]
+		const staged = {revision:0,mode:'历史演义',levels:{},volumes:[{goal:'离家',chapters:10},{goal:'入京',chapters:15,materials:[material.event.id]}]}
+		await call('/api/projects/'+sparse.projectId+'/arc',{action:'volumes',plan:staged},200,'PUT')
+		await call(sparse.routes.outline,{action:'skeleton',plannedChapters:25})
+		const split = (await call(sparse.routes.story)).plan.chapters
+		assert.ok(split.slice(0,10).every(c=>!c.historyEvidence.includes(material.id)))
+		assert.ok(split[10].historyEvidence.includes(material.id))
+		rmSync(logFile,{force:true})
 		const chain = await seedStoryPlan(base, { name: '章纲分组生成测试', plannedChapters: 2, extraEvents: planned - 2 })
 		const projectId = chain.projectId
 		const outline = chain.routes.outline
@@ -237,25 +314,16 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		assert.equal(preview.groups, 3, `${planned} 章应折算成 3 次调用`)
 		assert.match(preview.prompt.user.instructions, new RegExp(`本次只输出第 1 至 ${groupSize} 章`))
 		assert.equal(groupCalls().length, 0, '预览不得发送模型请求')
-		// P3：容量在点「生成」之前就算出来，证据条数、折算上限一并回显。
-		const suggested = Math.floor(preview.capacity.evidenceSent / 4)
 		assert.equal(preview.capacity.evidenceTotal, planned, '已采用证据按链路配置全量回显')
 		assert.equal(preview.capacity.evidenceSent, planned, '未超过取样上限时全量入请求')
 		assert.equal(preview.capacity.evidenceCap, 60)
-		assert.equal(preview.capacity.suggestedChapters, suggested, '按每章 4 条证据折算可支撑章数')
-		assert.equal(preview.capacity.overCapacity, true, `${planned} 章超出可支撑章数`)
-		const smallPreview = await call(outline, { plannedChapters: suggested })
-		assert.equal(smallPreview.capacity.overCapacity, false, `${suggested} 章在可支撑范围内，不该判成超容量`)
+		assert.equal(preview.capacity.overCapacity, false)
 		const noConsent = await call(outline, { action: 'generate-group', plannedChapters: planned, from: 1 }, 400)
 		assert.match(noConsent.error, /外发/)
 		assert.equal(groupCalls().length, 0, '未确认外发时零请求')
-		// 超容量且未勾选越权时：任何模型请求都不发，错误里带上建议章数与勾选提示。
-		const overCapacity = await call(outline, { action: 'generate-group', plannedChapters: planned, from: 1, accumulated: [], allowExternalTransfer: true }, 409)
-		assert.match(overCapacity.error, new RegExp(`计划 ${planned} 章会在第 ${Math.floor(planned / 4) + 1} 章起失去可引依据`))
-		assert.match(overCapacity.error, /勾选/)
-		assert.equal(overCapacity.capacity.overCapacity, true, '拦截响应一并回显容量')
-		assert.equal(groupCalls().length, 0, '容量拦截不得发送模型请求')
-		await call(outline, { action: 'generate-group', plannedChapters: planned, from: 0, accumulated: [], allowExternalTransfer: true, overrideCapacity: true }, 400)
+		const logsUrl = `/api/ai-logs?project=${projectId}&purpose=生成大纲`
+		assert.equal((await call(logsUrl)).total, 0, '预览和拦截的操作不记调用')
+		await call(outline, { action: 'generate-group', plannedChapters: planned, from: 0, accumulated: [], allowExternalTransfer: true }, 400)
 		await call(outline, { plannedChapters: 1001 }, 400)
 
 		// 2. 第一组只交 10 章，且编号按全书位置给出；规划仍未落库。
@@ -265,9 +333,20 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 			from: 1,
 			accumulated: [],
 			allowExternalTransfer: true,
-			overrideCapacity: true,
 		})
 		assert.equal(first.chapters.length, groupSize)
+		const logged = await call(logsUrl)
+		assert.equal(logged.total, 1)
+		assert.equal(logged.entries[0].status, 'success')
+		assert.equal(logged.entries[0].projectId, projectId)
+		assert.equal(logged.entries[0].purpose, '生成大纲')
+		assert.equal('parameters' in logged.entries[0], false)
+		const detail = await call('/api/ai-logs?id=' + logged.entries[0].id)
+		assert.equal(detail.parameters.model, 'qwen3.8-max')
+		assert.equal(detail.parameters.enable_thinking, false)
+		assert.equal(detail.parameters.max_tokens, 1000 + 1100 * groupSize)
+		assert.equal(JSON.parse(detail.parameters.messages[1].content).range.from, 1)
+		assert.ok(!JSON.stringify(detail).includes('fixture-only'))
 		assert.equal(first.from, 1)
 		assert.equal(first.to, groupSize)
 		assert.equal(first.groups, 3)
@@ -298,7 +377,6 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 			accumulated: first.chapters,
 			book: first.book,
 			allowExternalTransfer: true,
-			overrideCapacity: true,
 		})
 		assert.equal(second.chapters.length, groupSize)
 		assert.deepEqual(
@@ -322,20 +400,23 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		)
 		assert.equal(secondLog.writtenTitleCount, groupSize, '已写章题一并送出去，避免重复章题')
 		assert.ok(typeof secondLog.writtenThroughYear === 'number' && secondLog.writtenThroughYear >= 907, '已写到的年代要传下去')
-		assert.match(secondLog.instructions, /unusedEvidenceIds/, '指令要把未用清单点名为本组唯一取材范围')
+		assert.match(secondLog.instructions, /跨组复用/, '允许按剧情复用史料')
 		assert.equal(second.warnings.length, 0, JSON.stringify(second.warnings))
 
 		// 4. 中途上游失败：报「未写入任何规划」，已生成章节由界面留在浏览器里，版本不动。
 		writeFileSync(failFlag, 'fail')
 		const broken = await call(
 			outline,
-			{ action: 'generate-group', plannedChapters: planned, from: groupSize * 2 + 1, accumulated: [...first.chapters, ...second.chapters], book: first.book, allowExternalTransfer: true, overrideCapacity: true },
+			{ action: 'generate-group', plannedChapters: planned, from: groupSize * 2 + 1, accumulated: [...first.chapters, ...second.chapters], book: first.book, allowExternalTransfer: true },
 			502
 		)
 		rmSync(failFlag)
 		assert.match(broken.error, /未写入任何规划/)
 		assert.match(broken.error, /upstream exploded/, '上游原文要透出来，不能只剩状态码')
 		assert.equal(groupCalls().length, 2, '失败的调用不产出章节')
+		const failure = (await call(logsUrl)).entries[0]
+		assert.equal(failure.status, 'failed')
+		assert.equal(failure.error, 'HTTP 500')
 		assert.equal(planRow(read, projectId).version, 1, '上游失败同样不落库')
 
 		// 5. 停笔成稿：只有 20 章时也按已有章节合并，交给作者确认后再保存。
@@ -352,7 +433,7 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		// 6. 补齐第三组：凑满计划章数即返回整本规划，编号连续且零落库。
 		const last = await call(
 			outline,
-			{ action: 'generate-group', plannedChapters: planned, from: groupSize * 2 + 1, accumulated: [...first.chapters, ...second.chapters], book: first.book, allowExternalTransfer: true, overrideCapacity: true }
+			{ action: 'generate-group', plannedChapters: planned, from: groupSize * 2 + 1, accumulated: [...first.chapters, ...second.chapters], book: first.book, allowExternalTransfer: true }
 		)
 		assert.equal(last.chapters, undefined, '最后一组直接返回整本规划')
 		assert.equal(last.generated, planned)
@@ -396,14 +477,13 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 			accumulated: [...first.chapters, ...second.chapters],
 			book: first.book,
 			allowExternalTransfer: true,
-			overrideCapacity: true,
 		})
 		rmSync(rewindFlag)
 		assert.equal(groupCalls().length, beforeRewind + 1, '倒回重写只多发一次请求')
 		assert.equal(rewound.plan.chapters.length, planned)
-		assert.equal(rewound.accepted, false, '重复章题与重复证据必须拦下')
+		assert.equal(rewound.accepted, false, '重复章题与重复剧情必须拦下')
 		assert.match(rewound.issues.join(' '), /重复章题/)
-		assert.match(rewound.issues.join(' '), /同一证据被多章重复编排/)
+		assert.match(rewound.issues.join(' '), /剧情重复/)
 		assert.equal(planRow(read, projectId).version, 2, '不合格成稿不落库')
 		const rewindLog = groupCalls().at(-1)
 		assert.equal(rewindLog.usedEvidenceIds.length, groupSize * 2, '请求已把前两组用过的编号列清楚')
@@ -418,7 +498,6 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 			accumulated: [...first.chapters, ...second.chapters],
 			book: first.book,
 			allowExternalTransfer: true,
-			overrideCapacity: true,
 		})
 		rmSync(truncateFlag)
 		assert.deepEqual(
@@ -437,7 +516,7 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		writeFileSync(truncateFlag, 'always')
 		const stuck = await call(
 			outline,
-			{ action: 'generate-group', plannedChapters: planned, from: groupSize * 2 + 1, accumulated: [...first.chapters, ...second.chapters], book: first.book, allowExternalTransfer: true, overrideCapacity: true },
+			{ action: 'generate-group', plannedChapters: planned, from: groupSize * 2 + 1, accumulated: [...first.chapters, ...second.chapters], book: first.book, allowExternalTransfer: true },
 			502
 		)
 		rmSync(truncateFlag)
@@ -445,16 +524,21 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		assert.match(stuck.error, /5→3→1/, '缩减梯度要报完整，便于判断是预算问题还是模型问题')
 		assert.match(stuck.error, /未写入任何规划/)
 		assert.equal(planRow(read, projectId).version, 2, '逐级缩减仍失败时零落库')
+		const finalLogs = await call(logsUrl)
+		assert.equal(finalLogs.total, 10, '每次重发和失败各有一条日志')
+		assert.deepEqual(finalLogs.entries.slice(0, 4).map(item => item.status), ['incomplete', 'incomplete', 'incomplete', 'success'])
 
 		console.log(
-			`PASS: outline grouping — ${planned} 章折算 3 次调用、每次最多 ${groupSize} 章、跨组带已用/未用证据与已写年代、倒回重写被 accepted:false 拦下、截断按 5→3→1 降组、容量超限先 409、上游失败与停笔成稿均零落库、保存后 ${planned} 章通过校验且 1001 章被拒；provider network replaced by fixture.`,
+			`PASS: outline grouping — ${planned} 章折算 3 次调用、每次最多 ${groupSize} 章、跨组带已用/未用证据与已写年代、倒回重写被 accepted:false 拦下、截断按 5→3→1 降组、不按证据条数限制篇幅、上游失败与停笔成稿均零落库、保存后 ${planned} 章通过校验且 1001 章被拒；provider network replaced by fixture.`,
 		)
 	} catch (error) {
 		console.error(logs)
 		throw error
 	} finally {
-		await stop()
 		read?.close()
-		if (!seeded) rmSync(directory, { recursive: true, force: true })
+		await stop()
+		// Windows 的 SQLite 共享内存映射可能在进程退出后稍晚才解除。
+		if (process.platform === 'win32') await new Promise(resolve => setTimeout(resolve, 900))
+		if (!seeded) rmSync(directory, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 })
 	}
 }

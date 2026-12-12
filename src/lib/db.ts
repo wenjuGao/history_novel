@@ -41,6 +41,10 @@ function ensureSchema(database: Database.Database) {
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/013-corpus-years.sql'), 'utf8'))
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/014-proposal-window.sql'), 'utf8'))
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/015-vector.sql'), 'utf8'))
+	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/016-story-arc.sql'), 'utf8'))
+	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/017-volume-plan.sql'), 'utf8'))
+	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/018-style.sql'), 'utf8'))
+	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/019-ai-call-logs.sql'), 'utf8'))
 	applyAddedColumns(database)
 	applyEvidenceReviewMigration(database)
 	applyApprovalLimitsMigration(database)
@@ -49,7 +53,8 @@ function ensureSchema(database: Database.Database) {
 }
 
 export const db = globalForDb.historyNovelDb ?? initializeDatabase()
-ensureSchema(db)
+// 首次构建时多个 Next.js 进程会同时打开空库，先拿写锁再检查列和迁移版本。
+db.transaction(ensureSchema).immediate(db)
 
 if (process.env.NODE_ENV !== 'production') {
 	globalForDb.historyNovelDb = db

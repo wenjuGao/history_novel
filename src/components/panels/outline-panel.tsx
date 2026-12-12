@@ -27,6 +27,7 @@ type OutlineState = {
 		scopeStartYear: number | null;
 		scopeEndYear: number | null;
 		suggestedChapters: number;
+		volumeTarget: number;
 		note: string;
 	} | null;
 	model: string;
@@ -50,7 +51,6 @@ type GroupResponse = {
 	usage?: GroupUsage;
 	generated?: number;
 	groups?: number;
-	noEvidenceLeft?: boolean;
 	/** 自估章数时第一组返回的全书章数与评估依据。 */
 	plannedChapters?: number;
 	chapterBasis?: string;
@@ -64,8 +64,6 @@ type GroupRun = {
 	calls: number;
 	usage: { promptTokens: number; completionTokens: number } | null;
 	warnings: string[];
-	/** 服务端判定证据已用尽：继续调用只会让模型倒回前面重写。 */
-	evidenceExhausted: boolean;
 	/** 模型自估全书章数时给出的依据，手动指定章数时为空。 */
 	chapterBasis: string;
 };
@@ -92,7 +90,7 @@ const originLabels: Record<"local" | "model" | "manual", string> = {
 export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSaved?: () => void }) {
 	const story = useStory();
 	const [state, setState] = useState<OutlineState | null>(null);
-	// 默认由模型按已采用事件的内容量评估全书章数；作者也可以改成手动固定章数。
+	// 默认由模型按故事发展评估全书章数；作者也可以改成手动固定章数。
 	const [autoChapters, setAutoChapters] = useState(true);
 	const [plannedChapters, setPlannedChapters] = useState("8");
 	const [preview, setPreview] = useState<Preview | null>(null);
@@ -102,8 +100,6 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 	const [failed, setFailed] = useState("");
 	// 逐组生成的进度：计划章数不限制，每 OUTLINE_GROUP_SIZE 章一次调用，界面上能看到第几组与已生成章数。
 	const [run, setRun] = useState<GroupRun | null>(null);
-	// 证据容量不足时作者可以明确越过拦截继续按计划章数生成（服务端逐组复核，默认不发请求）。
-	const [overrideCapacity, setOverrideCapacity] = useState(false);
 	const stopRun = useRef(false);
 
 	const load = useCallback(async () => {
@@ -112,6 +108,10 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 		const result = (await response.json()) as OutlineState & { error?: string };
 		if (!response.ok) throw new Error(result.error ?? "无法读取大纲状态。");
 		setState(result);
+		if (result.capacity?.volumeTarget) {
+			setAutoChapters(false);
+			setPlannedChapters(String(result.capacity.volumeTarget));
+		}
 	}, [projectId]);
 
 	useEffect(() => {
@@ -183,16 +183,15 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 					calls: 0,
 					usage: null,
 					warnings: [],
-					evidenceExhausted: false,
 					chapterBasis: "",
 				};
 		setRun(current);
 		// 少给的组允许比组数多补几轮，但要有上限：模型持续少交时界面会一直花 Token。
-		// 自估时第一组还没给出总数，先按证据折算的建议章数折算上限，章数回来后按实际总数放宽。
+		// 自估时第一组还没给出总数，先按分卷或默认章数折算上限，章数回来后按实际总数放宽。
 		const callCeiling = (planned: number | null) => groupTotal(planned ?? state?.capacity?.suggestedChapters ?? OUTLINE_GROUP_SIZE) * 2 + 2;
 		let maxCalls = callCeiling(current.planned);
 		try {
-			while (!current.evidenceExhausted && current.calls < maxCalls && (current.planned === null || current.chapters.length < current.planned)) {
+			while (current.calls < maxCalls && (current.planned === null || current.chapters.length < current.planned)) {
 				const result = await postGroup({
 					action: "generate-group",
 					plannedChapters: current.planned ?? "auto",
@@ -200,7 +199,6 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 					accumulated: current.chapters,
 					book: current.book,
 					allowExternalTransfer: true,
-					overrideCapacity,
 				});
 				const produced = result.chapters ?? [];
 				current = {
@@ -212,7 +210,6 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 					calls: current.calls + 1,
 					usage: addUsage(current.usage, result.usage),
 					warnings: [...new Set([...current.warnings, ...(result.warnings ?? [])])],
-					evidenceExhausted: result.noEvidenceLeft === true,
 				};
 				maxCalls = Math.max(maxCalls, callCeiling(current.planned));
 				setRun(current);
@@ -223,16 +220,14 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 					toast.success(`${result.plan.chapters.length} 章章纲已生成，检查后再保存。`);
 					return;
 				}
-				if (!produced.length) throw new Error(`模型没有返回第 ${current.chapters.length + 1} 章起的章节，请先核对已采用事件是否足够。`);
+				if (!produced.length) throw new Error(`模型没有返回第 ${current.chapters.length + 1} 章起的章节，请检查故事目标与前章衔接。`);
 				if (stopRun.current) break;
 			}
 			if (current.chapters.length && current.planned !== null && current.chapters.length < current.planned) {
-				const why = current.evidenceExhausted
-					? "可用证据已用尽，再调用会让模型倒回前面重写"
-					: current.calls >= maxCalls
+				const why = current.calls >= maxCalls
 						? "补齐轮次已达上限"
 						: "已按要求停笔";
-				toast.warning(`${why}：按已生成的 ${current.chapters.length} 章成稿，需要更多章节请先在第 03 步补采用事件。`, { duration: 12000 });
+				toast.warning(`${why}：按已生成的 ${current.chapters.length} 章成稿。`, { duration: 12000 });
 			}
 			if (current.chapters.length) await finalizeRun(current);
 		} catch (cause) {
@@ -282,11 +277,9 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 	// 自估模式下不预设总数（chapters 为 null），全书章数由第一组模型调用评估出来。
 	const chapters = autoChapters ? null : Number(plannedChapters);
 	const chaptersReady = chapters === null || (Number.isInteger(chapters) && chapters >= 1 && chapters <= MAX_PLAN_CHAPTERS);
-	// 自估时按证据折算的建议章数折算组数，只用于文案与用量预览。
+	// 自估时按分卷或默认章数折算组数，只用于文案与用量预览。
 	const groupCount = groupTotal(chapters ?? capacity?.suggestedChapters ?? 1);
 	const tokenPlan = state.billingMode === "token-plan";
-	// 章数超过证据折算容量：服务端会拦下每一组调用，这里先给出建议章数与越过入口；章数交给模型评估时不预判。
-	const overCapacity = !autoChapters && Boolean(capacity && chapters !== null && chapters > capacity.suggestedChapters);
 
 	return (
 		<section className="flex flex-col gap-3" aria-label="大纲生成">
@@ -297,8 +290,8 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 						: `${state.evidence.length} 条证据`}
 				</Badge>
 				{capacity && (
-					<Badge variant={overCapacity ? "warning" : "outline"}>
-						证据约可支撑 {capacity.suggestedChapters} 章
+					<Badge variant="outline">
+						可跨章引用 · 支持虚构章
 					</Badge>
 				)}
 				<Badge variant="outline">{state.model}</Badge>
@@ -355,9 +348,8 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 						</Alert>
 					)}
 					<p className="text-[11px] leading-relaxed text-muted-foreground">
-						大纲只依据已采用的事件与其原文证据编排；预览不发送任何内容到模型，生成前会显示完整外发内容与用量上限。
+						按提案与故事脉络展开。史实可跨章引用，纯虚构章节请写明虚构内容。预览不发送任何内容到模型，生成前会显示完整外发内容与用量上限。
 					</p>
-					{/* 容量提示：证据能支撑的章数在点按钮之前就算好，避免跑到最后一组才发现整本不可用。 */}
 					{capacity?.coveredEndYear && capacity.scopeEndYear !== null && capacity.coveredEndYear < capacity.scopeEndYear && (
 						<Alert>
 							<AlertDescription className="flex flex-col gap-2">
@@ -366,34 +358,17 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 									已采用事件的年代只到 {capacity.coveredEndYear} 年，而范围要求到 {capacity.scopeEndYear} 年；{capacity.coveredEndYear} 年之后的章节没有任何可引依据。
 								</p>
 								<Button asChild size="xs" variant="outline" className="w-fit">
-									<Link href={`/projects/${projectId}/setup/events`}>去第 03 步补采用历史事件</Link>
+									<Link href={`/projects/${projectId}/setup/events`}>按需补充历史事件</Link>
 								</Button>
-							</AlertDescription>
-						</Alert>
-					)}
-					{overCapacity && (
-						<Alert variant="destructive">
-							<AlertDescription className="flex flex-col gap-2">
-								<p>
-									计划 {chapters} 章超出证据可支撑的 {capacity?.suggestedChapters ?? 0} 章；服务端会在每次分组调用前拦下，不发送任何内容。
-								</p>
-								<label className="flex items-start gap-2 text-[12px] leading-relaxed">
-									<Checkbox
-										className="mt-0.5"
-										checked={overrideCapacity}
-										onCheckedChange={(value) => setOverrideCapacity(value === true)}
-									/>
-									已知证据不足，仍按计划章数生成（后续组会复用已写事件或写成明确虚构，成稿后需逐章核对）。
-								</label>
 							</AlertDescription>
 						</Alert>
 					)}
 					<div className="flex items-end gap-2">
 						<div className="flex flex-col gap-1.5">
 							<Label htmlFor="outline-chapters">章节数量</Label>
+							{capacity?.volumeTarget ? <Link className="text-xs underline" href={`/projects/${projectId}/setup/arc`}>已按分卷安排 {capacity.volumeTarget} 章，前往调整</Link> : null}
 							<div className="flex items-center gap-1.5">
-								{/* 章数默认交给模型按内容评估；手动指定时以证据折算的建议章数起填。 */}
-								<Button size="xs" variant={autoChapters ? "secondary" : "ghost"} onClick={() => setAutoChapters(true)}>
+								<Button disabled={Boolean(capacity?.volumeTarget)} size="xs" variant={autoChapters ? "secondary" : "ghost"} onClick={() => setAutoChapters(true)}>
 									按内容评估
 								</Button>
 								<Button
@@ -415,7 +390,7 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 									type="number"
 									min={1}
 									max={MAX_PLAN_CHAPTERS}
-									disabled={autoChapters}
+									disabled={autoChapters || Boolean(capacity?.volumeTarget)}
 									value={plannedChapters}
 									onChange={(event) => setPlannedChapters(event.target.value)}
 								/>
@@ -424,7 +399,7 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 						{/* 章数不限制：每次调用只写一组，界面按组串行推进，避免一次长请求超时后整本重来。 */}
 						<p className="pb-2 text-[11px] leading-relaxed text-muted-foreground">
 							{autoChapters
-								? `第一组调用由模型按已采用事件的条数与年代跨度评估全书章数，依据会显示在生成进度里；当前证据约可支撑 ${capacity?.suggestedChapters ?? 0} 章。`
+								? `模型按主线、支线与人物成长评估篇幅，同一事件可以展开多章。`
 								: chaptersReady
 									? `不超过 ${OUTLINE_GROUP_SIZE} 章一次调用生成；${chapters} 章分 ${groupCount} 次调用逐组生成。`
 									: `计划章节数需为 1 至 ${MAX_PLAN_CHAPTERS} 的整数。`}
@@ -443,12 +418,12 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 						>
 							<Eye size={14} /> 预览
 						</Button>
-						{/* REQ-056：本地骨架只按已采用事件编排年代顺序，零 Token、不外发，仍需作者自行确认。 */}
 						<Button
 							size="sm"
 							variant="outline"
 							disabled={busy !== null || !chaptersReady}
 							onClick={async () => {
+								if (story.plan && !window.confirm("这会重新编排全书章纲，已有正文保留，但相关章节需要复核。确认重建？")) return;
 								const result = await request({ action: "skeleton", plannedChapters: chapters }, "skeleton");
 								if (!result) return;
 								await story.reload();
@@ -479,12 +454,12 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 
 					<label className="flex items-start gap-2 text-[12px] leading-relaxed text-foreground">
 						<Checkbox className="mt-0.5" checked={allowExternalTransfer} onCheckedChange={(value) => setAllowExternalTransfer(value === true)} />
-						我确认将上述已核定事件的原文片段发送到百炼{state.plan ? "重新生成整本章纲" : "生成大纲"}。
+						我确认将上述创作设想、人物、分卷与所用史料发送到百炼{state.plan ? "重新生成整本章纲" : "生成大纲"}。
 					</label>
 					<div className="flex flex-wrap items-center gap-2">
 						<Button
 							size="sm"
-							disabled={busy !== null || !allowExternalTransfer || !state.configured || !chaptersReady || (overCapacity && !overrideCapacity)}
+							disabled={busy !== null || !allowExternalTransfer || !state.configured || !chaptersReady}
 							onClick={() => void generateGroups()}
 						>
 							{busy === "generate" ? <LoaderCircle size={14} className="animate-spin" /> : <Sparkles size={14} />}
@@ -514,10 +489,7 @@ export function OutlinePanel({ projectId, onSaved }: { projectId: string; onSave
 							{run.planned !== null && run.chapterBasis && (
 								<span className="w-full basis-full">{`模型按内容评估：全书 ${run.planned} 章 · ${run.chapterBasis}`}</span>
 							)}
-							{run.evidenceExhausted && (
-								<span className="text-destructive">可用证据已用尽：继续调用会让模型倒回前面重写，请按已生成章数成稿。</span>
-							)}
-							{/* 逐组就报内容级信号（重复章题、证据重复编排、年代倒回），不必等最后一组才发现整本重复。 */}
+							{/* 逐组就报内容级信号（重复章题、重复剧情），不必等最后一组才发现整本重复。 */}
 							{run.warnings.length > 0 && (
 								<ul className="w-full basis-full list-disc pl-4">
 									{run.warnings.slice(0, 6).map((warning) => (

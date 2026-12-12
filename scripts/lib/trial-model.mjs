@@ -3,8 +3,18 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import OpenAI from 'openai';
+import {openDatabase} from './db.mjs';
+import {logAiCall} from '../../src/lib/ai-call-log.mjs';
 import nextEnv from '@next/env';
 nextEnv.loadEnvConfig(process.cwd());
+export async function logTrialCall(client, purpose, detail, parameters) {
+  const {database} = openDatabase();
+  try {
+    return await logAiCall(database, {purpose, detail, apiKey: client.apiKey}, parameters, (params) => client.chat.completions.create(params));
+  } finally {
+    database.close();
+  }
+}
 export const prices={'qwen3.8-flash':[0.8,2.7],'qwen3.8-max':[12,36]};
 export function estimate(model,messages,maxTokens) {const input=Buffer.byteLength(JSON.stringify(messages),'utf8')+1024;return (input*prices[model][0]+maxTokens*prices[model][1])/1e6;}
 export function makeRunner(directory,budget=12,{retryFreeTierRejection=false,retryQuotaRejection=false}={}) {
@@ -37,7 +47,8 @@ export function makeRunner(directory,budget=12,{retryFreeTierRejection=false,ret
   const client=new OpenAI({apiKey:process.env.DASHSCOPE_API_KEY,baseURL,maxRetries:0,timeout:180000});
   console.log(`CALL ${name} ${model} mode=${mode} workloadAllowance=${bound.toFixed(4)}`);
   try {
-   const r=await client.chat.completions.create({model,messages,max_tokens:maxTokens,enable_thinking:false,stream:false});
+   const purpose = { 'writing-spec': '汇总写作规格', chapter: '试写章节正文', review: '审阅试写正文' }[name] ?? '分析参考作品';
+   const r=await logTrialCall(client,purpose,name,{model,messages,max_tokens:maxTokens,enable_thinking:false,stream:false});
    const c=r.choices[0];
    const text=c?.message?.content??'';
    if(c?.finish_reason!=='stop'||!text.trim()) {

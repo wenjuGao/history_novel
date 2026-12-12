@@ -2,6 +2,7 @@ import OpenAI from 'openai'
 import nextEnv from '@next/env'
 
 import { openDatabase } from './lib/db.mjs'
+import { logAiCall } from '../src/lib/ai-call-log.mjs'
 import { prices } from './lib/trial-model.mjs'
 import { resolveBailianEndpoint, billingMode } from '../src/lib/bailian-endpoint.mjs'
 
@@ -13,8 +14,8 @@ const argv = process.argv.slice(2)
 if (argv.includes('--help')) {
 	console.log('用法：npm run corpus:modern -- [--limit 20] [--from 904 --to 960] [--batch 12] [--concurrency 3] [--book 史書id] [--cost-cap 20] [--model qwen3.8-flash] [--dry-run]')
 	console.log('把 corpus_entry 的文言记事逐条翻译成简体中文白话文，写入 corpus_entry.text_modern。')
-	console.log('--limit 只处理前 N 条待翻记事（配合 --dry-run 抽样核对译文，不写库）；--from/--to 按历史纪年只翻某个年代段。')
-	console.log('--dry-run 调模型但只打印原文/白话对照，不写库、不计预算上限。')
+	console.log('--limit 只处理前 N 条待翻记事（配合 --dry-run 抽样核对译文）；--from/--to 按历史纪年只翻某个年代段。')
+	console.log('--dry-run 调模型并记录 AI 调用日志，打印原文/白话对照，不保存译文、不计预算上限。')
 	console.log('已翻过的条目自动跳过；中断后重跑接着往下翻。默认模型取 .env 的 BAILIAN_MODEL_FAST。')
 	process.exit(0)
 }
@@ -76,7 +77,7 @@ if (!todo.length) {
 
 const sourceChars = todo.reduce((sum, row) => sum + row.text.length, 0)
 console.log(`全库 ${pending.count} 条 / ${(pending.chars / 10000).toFixed(1)} 万字，本轮待翻 ${todo.length} 条 / ${(sourceChars / 10000).toFixed(1)} 万字。`)
-if (dryRun) console.log('试运行：只打印对照，不写库。')
+if (dryRun) console.log('试运行：打印对照并记录 AI 调用日志，不保存译文。')
 
 const apiKey = process.env.DASHSCOPE_API_KEY?.trim()
 if (!apiKey) {
@@ -164,7 +165,9 @@ async function runBatch(group, number, total) {
 		const bound = (Buffer.byteLength(JSON.stringify(messages), 'utf8') * prices[model][0] + maxTokens * prices[model][1]) / 1e6
 		if (spent + bound > costCap) throw new Error(`预算上限 ${costCap} 元已到，停止发起新的模型请求。`)
 	}
-	const response = await client.chat.completions.create({ model, messages, max_tokens: maxTokens, temperature: 0.2, enable_thinking: false, stream: false })
+	const response = await logAiCall(database, { purpose: '史料白话翻译', detail: `第 ${number}/${total} 批`, apiKey },
+		{ model, messages, max_tokens: maxTokens, temperature: 0.2, enable_thinking: false, stream: false },
+		(params) => client.chat.completions.create(params))
 	const usage = response.usage
 	// 包量（token-plan）计费拿不到真实价钱，也按同一价格表折算，预算上限才不会形同虚设。
 	if (usage) spent += (usage.prompt_tokens * prices[model][0] + usage.completion_tokens * prices[model][1]) / 1e6

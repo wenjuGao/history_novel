@@ -2,6 +2,7 @@ import OpenAI from 'openai'
 import nextEnv from '@next/env'
 
 import { openDatabase } from './lib/db.mjs'
+import { logAiCall } from '../src/lib/ai-call-log.mjs'
 import { embeddingConfiguration } from '../src/lib/embedding-config.mjs'
 import {
 	CHUNK_RULE,
@@ -171,12 +172,12 @@ for (let index = 0; index < todo.length; index += batchSize) {
 	}
 	let response
 	try {
-		response = await client.embeddings.create({
+		response = await logAiCall(database, { purpose: '建立史料向量索引', detail: `第 ${index + 1} 批`, apiKey: embeddingConfig.apiKey }, {
 			model,
 			input: texts,
 			dimensions: dim,
 			encoding_format: 'float',
-		})
+		}, (params) => client.embeddings.create(params))
 	} catch (error) {
 		console.error(`第 ${index + 1} 批 embedding 失败，已完成的批次已保留：${error instanceof Error ? error.message : String(error)}`)
 		process.exit(1)

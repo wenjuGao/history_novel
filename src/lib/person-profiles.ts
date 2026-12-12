@@ -1,11 +1,13 @@
 import 'server-only'
 
+import { logAiCall } from '@/lib/ai-call-log.mjs'
 import OpenAI from 'openai'
 import { BAILIAN_MODELS, getBailianConfiguration, type BailianModelId } from '@/lib/bailian'
 import { billingMode } from '@/lib/bailian-endpoint.mjs'
 import { db } from '@/lib/db'
 import { astronomicalToHistorical } from '@/lib/history-time'
 import { eventBroughtPersons, type EventPerson } from '@/lib/event-persons'
+import { readStoryArc } from '@/lib/story-arc'
 
 // 人物性格与精神风貌的批量生成：输入只有已采用事件的证据原文与品性线索，模型只负责把这些线索组织成连贯描述。
 // 外发是显式动作（与剧情提案、章纲同一口径：请求内确认，或项目已长期同意）；未命中的姓名一律丢弃，写库标 profile_source='model' 等待作者核对。
@@ -45,6 +47,7 @@ export type ProfileSubject = {
 export type ProfileBatch = {
 	events: Array<{ id: string; title: string; year: number; evidence: string; cues: string[]; reveal: string }>
 	persons: Array<{ name: string; events: string[] }>
+	storyArc?: { brief: string; nodes: Array<{ title: string; connection: string; persons: string[] }> }
 }
 
 /** 只送本机已核对过的内容：人名、事件标题、纪年、证据原文与品性线索，不带作品名之外的其它资料。 */
@@ -104,11 +107,34 @@ export const profileSystemPrompt = `你是历史题材长篇小说的人物设�
 要求：
 1. 每位人物只依据其编号对应的记事，不得引入记事之外的史实，不得虚构生平；证据不足时写「史料未足」并说明缺什么。
 2. 性格写稳定的行事倾向；精神风貌写气度、节操与时代气质，两者不重复。
-3. 每位人物各 60 至 160 字，陈述句，不用条目符号，不写成评语堆砌。
+3. 每位人物各 60 至 160 字，陈述句，不用条目符号，不写成评语堆砌。若有 storyArc，以人物在冲突中的选择推导受压时的行为倾向，注明「小说演绎」与关联节点。
 4. 严格只输出 JSON：{"persons":[{"name":"…","personality":"…","temperament":"…"}]}， persons 数量与输入人物数一致，name 原样返回。`.trim()
 
 export function profileBatches(projectId: string, names?: string[]): ProfileBatch[] {
-	return planProfileBatches(profileSubjects(eventBroughtPersons(projectId), names))
+	const arc = readStoryArc(projectId)
+	const people = eventBroughtPersons(projectId)
+	if (!arc) return planProfileBatches(profileSubjects(people, names))
+	const roster = people.filter((person) => person.selected && (!names?.length || names.includes(person.name)) &&
+		arc.nodes.some((node) => node.personIds.includes(person.id)))
+	const linked = new Set(arc.nodes.flatMap((node) => node.eventId ? [node.eventId] : []))
+	const batches: ProfileBatch[] = []
+	for (let start = 0; start < roster.length; start += 3) {
+		const group = roster.slice(start, start + 3)
+		const scoped = group.map((person) => ({ ...person, events: person.events.filter((event) => linked.has(event.id)).slice(0, 2) }))
+		const [batch] = planProfileBatches(profileSubjects(scoped))
+		const cast = batch?.persons ?? []
+		for (const person of group) {
+			if (!cast.some((item) => item.name === person.name)) cast.push({ name: person.name, events: [] })
+		}
+		batches.push({
+			events: batch?.events ?? [], persons: cast,
+			storyArc: { brief: arc.brief, nodes: arc.nodes.flatMap((node) => {
+				const persons = group.filter((person) => node.personIds.includes(person.id)).map((person) => person.name)
+				return persons.length ? [{ title: node.title, connection: node.connection.slice(0, 300), persons }] : []
+			}).slice(0, 12) },
+		})
+	}
+	return batches
 }
 
 function batchEstimate(batch: ProfileBatch, mode: string, modelId: BailianModelId): Omit<ProfileEstimate, 'batches'> {
@@ -159,7 +185,7 @@ export function profilePreview(projectId: string, names?: string[]) {
 
 export function profilesBlockedReason(projectId: string): string | null {
 	if (!getBailianConfiguration()) return '未配置百炼 API Key，无法调用模型。'
-	if (!profileSubjects(eventBroughtPersons(projectId)).length) return '请先在第 03 步采用事件带出人物，再配置性格与风貌。'
+	if (!profileSubjects(eventBroughtPersons(projectId)).length) return '请先在「事件」页采用事件带出人物，再配置性格与风貌。'
 	return null
 }
 
@@ -227,7 +253,7 @@ export async function generatePersonProfiles(
 		const label = `第 ${index + 1}/${batches.length} 批（${batch.persons.map((person) => person.name).join('、')}）`
 		const known = new Set(batch.persons.map((person) => person.name))
 		try {
-			const completion = (await client.chat.completions.create({
+			const completion = await logAiCall(db, { projectId, purpose: '生成人物性格与风貌', detail: label, apiKey: configuration.apiKey }, {
 				model: modelId,
 				messages: [
 					{ role: 'system', content: profileSystemPrompt },
@@ -237,7 +263,7 @@ export async function generatePersonProfiles(
 				temperature: 0.4,
 				response_format: { type: 'json_object' },
 				enable_thinking: false,
-			} as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & { enable_thinking: boolean })) as OpenAI.Chat.Completions.ChatCompletion
+			} as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & { enable_thinking: boolean }, (params) => client.chat.completions.create(params))
 			if (completion.id) requestIds.push(completion.id)
 			if (completion.usage) {
 				usageSeen = true
@@ -279,18 +305,19 @@ export async function generatePersonProfiles(
 /** 模型稿落库：只覆盖还没有人工定稿的人物（profile_source 为空或 model），作者写过的不动。 */
 export function saveModelProfiles(projectId: string, drafts: ProfileDraft[], reviewStatus = 'auto') {
 	const now = new Date().toISOString()
+	const preserveConfirmed = Boolean(readStoryArc(projectId))
 	let written = 0
 	const skipped: string[] = []
 	db.transaction(() => {
 		for (const draft of drafts) {
-			const person = db.prepare('SELECT id, profile_source AS profileSource FROM characters WHERE project_id = ? AND name = ?').get(projectId, draft.name) as
-				| { id: string; profileSource: string }
+			const person = db.prepare('SELECT id, profile_source AS profileSource, review_status AS reviewStatus FROM characters WHERE project_id = ? AND name = ?').get(projectId, draft.name) as
+				| { id: string; profileSource: string; reviewStatus: string }
 				| undefined
 			if (!person) {
 				skipped.push(draft.name)
 				continue
 			}
-			if (person.profileSource === 'manual') {
+			if (person.profileSource === 'manual' || (preserveConfirmed && person.profileSource && person.reviewStatus === 'confirmed')) {
 				skipped.push(draft.name)
 				continue
 			}

@@ -60,7 +60,7 @@ export function PlanPanel({ onSaved }: { onSaved?: () => void }) {
 	return (
 		<div className="flex flex-col gap-4">
 			<p className="text-[12px] leading-relaxed text-muted-foreground">
-				先定全书骨架与逐章情节，保存为新版本后人工确认；确认后右侧才可按章生成正文。
+				先定全书骨架与逐章情节，保存为新版本后人工确认；确认后即可按章生成正文。
 			</p>
 
 			<div className="flex flex-col gap-3">
@@ -126,7 +126,7 @@ export function PlanPanel({ onSaved }: { onSaved?: () => void }) {
 					</Alert>
 				)}
 				<p className="text-[11px] leading-relaxed text-muted-foreground">
-					方案第 {data.version} 版 · {plan.origin === "local" ? "本地骨架大纲" : plan.origin === "model" ? "模型大纲" : "人工编辑大纲"} · 哈希 {data.planHash.slice(0, 12)}… · {plan.chapters.length} 章 ·{" "}
+					方案第 {data.version} 版 · {plan.origin === "local" ? "本地骨架大纲" : plan.origin === "model" ? "模型大纲" : "人工编辑大纲"} · {plan.chapters.length} 章 ·{" "}
 					{tokenPlan
 						? `Token Plan，整书工作量估算 ${estimate.totalTokens.toLocaleString()} Token`
 						: `按量计费，整书费用估算 ¥${(estimate.totalCny ?? 0).toFixed(3)}`}

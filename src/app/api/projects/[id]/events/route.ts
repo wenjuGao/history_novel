@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
 import { isLoopbackRequest, isSameOriginLoopback } from '@/lib/security'
 import { historicalToAstronomical, overlaps } from '@/lib/history-time'
-import { derivedCandidates, projectScope, storedEvents, type RevealCue } from '@/lib/plot-events'
+import { selectedProposalDirection } from '@/lib/plot-proposals'
+import { readVolumes, derivedCandidates, projectScope, storedEvents, type RevealCue } from '@/lib/plot-events'
 import { assertEvidenceInSource, historySources } from '@/lib/source-text'
 import { sourceKeyClaimed, writeEvent } from '@/lib/event-writes'
 import { corpusEntriesByIds } from '@/lib/corpus-events'
@@ -84,6 +84,8 @@ export async function GET(request: NextRequest, context: Context) {
 	return NextResponse.json(
 		{
 			scope: projectScope(id),
+			goals: readVolumes(id).volumes.map(v => v.goal),
+			direction: selectedProposalDirection(id)?.mainLine ?? '',
 			events: storedEvents(id),
 			candidates: derivedCandidates(id),
 			people: simplifiedPeople(

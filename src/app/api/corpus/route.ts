@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { isLoopbackRequest } from "@/lib/security";
+import { toSimplified } from "@/lib/text-simplified.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +30,16 @@ export function GET(request: NextRequest) {
 		return NextResponse.json({ book: selected, volumes }, { headers });
 	}
 	const row = db.prepare(`SELECT volume_name AS name, text, source_url AS sourceUrl, oldid
-		FROM corpus_volume WHERE book_id = ? AND volume_name = ?`).get(book, volume);
+		FROM corpus_volume WHERE book_id = ? AND volume_name = ?`).get(book, volume) as
+		{ name: string; text: string; sourceUrl: string; oldid: string } | undefined;
 	if (!row) return NextResponse.json({ error: "未找到该卷原文。" }, { status: 404 });
-	return NextResponse.json({ book: selected, volume: row }, { headers });
+	const entries = db.prepare(`SELECT entry_key AS id, year_label AS yearLabel, text_modern AS text
+		FROM corpus_entry WHERE book_id = ? AND volume_name = ?
+		AND text_modern IS NOT NULL AND trim(text_modern) <> '' ORDER BY sequence, entry_key`)
+		.all(book, volume) as Array<{ id: string; yearLabel: string; text: string }>;
+	const translations = entries.flatMap(({ id, yearLabel, text }) => {
+		const modern = text.trim();
+		return modern ? [{ id, yearLabel: toSimplified(yearLabel), text: toSimplified(modern) }] : [];
+	});
+	return NextResponse.json({ book: selected, volume: { ...row, translations } }, { headers });
 }

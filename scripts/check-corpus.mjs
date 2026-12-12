@@ -5,7 +5,7 @@ import path from 'node:path'
 
 const root = process.cwd()
 const catalog = JSON.parse(await readFile(path.join(root, 'data/catalog/history-books.json'), 'utf8'))
-const corpusRoot = path.join(root, 'data/local/corpus/wikisource')
+const corpusRoot = path.resolve(process.env.HISTORY_CORPUS_DIR || 'data/local/corpus/wikisource')
 // pendingBooks（清史稿、续资治通鉴）只挂号未抓：不进应采页数，也不算缺页。
 const report = {
 	expectedBooks: catalog.books.length,
@@ -19,6 +19,22 @@ function safeFileStem(value) {
 	return Buffer.from(value, 'utf8').toString('base64url')
 }
 
+// 入库和人物索引都依赖采集报告，单独拷贝卷页不能还原完整书目。
+const reportPath = path.join(corpusRoot, 'report.json')
+try {
+	const snapshot = JSON.parse(await readFile(reportPath, 'utf8'))
+	const books = new Map(snapshot.books.map((entry) => [entry.bookId, entry]))
+	const complete = catalog.books.every((book) => {
+		const entry = books.get(book.id)
+		return entry?.complete && entry.collectedPageCount === book.expectedPageCount
+	})
+	if (!snapshot.complete || !complete) {
+		report.errors.push('report.json 尚未覆盖全部默认书目，或卷数与当前书单不符。')
+	}
+} catch (error) {
+	report.errors.push(`无法读取采集报告 ${reportPath}（${error.code ?? '格式错误'}）。`)
+}
+
 for (const book of catalog.books) {
 	report.expectedPages += book.expectedPageCount
 	const directory = path.join(corpusRoot, book.id)
@@ -28,7 +44,11 @@ for (const book of catalog.books) {
 		status = JSON.parse(await readFile(path.join(directory, 'status.json'), 'utf8'))
 		const indexPath = path.join(directory, `index-${status.indexOldid ?? 'unversioned'}.json`)
 		index = JSON.parse(await readFile(indexPath, 'utf8'))
-	} catch {
+		if (!Array.isArray(index.volumes) || index.volumes.some((volume) => typeof volume?.title !== 'string')) {
+			throw new Error('卷目格式错误')
+		}
+	} catch (error) {
+		if (error.code !== 'ENOENT') report.errors.push(`${book.name}：无法读取采集状态或卷目（${error.message}）`)
 		report.books.push({ name: book.name, expected: book.expectedPageCount, collected: 0, status: 'not-started' })
 		continue
 	}
@@ -49,7 +69,7 @@ for (const book of catalog.books) {
 			try {
 				const recordPath = path.join(pagesDirectory, file)
 				const record = JSON.parse(await readFile(recordPath, 'utf8'))
-				const compressedPath = path.resolve(corpusRoot, record.rawHtmlPath)
+				const compressedPath = path.resolve(corpusRoot, record.rawHtmlPath.replaceAll('\\', '/'))
 				if (!compressedPath.startsWith(`${path.resolve(corpusRoot)}${path.sep}`)) throw new Error('snapshot path escapes corpus directory')
 				const compressed = await readFile(compressedPath)
 				const rawHtml = gunzipSync(compressed).toString('utf8')
@@ -84,7 +104,6 @@ for (const book of catalog.books) {
 		failed: status.failed,
 		status: complete ? 'complete' : 'incomplete'
 	})
-	report.expectedPages += 0
 	report.errors.push(...bookErrors.map((error) => `${book.name}: ${error}`))
 }
 
@@ -92,4 +111,7 @@ report.collectedPages = report.books.reduce((sum, book) => sum + book.collected,
 report.completedBooks = report.books.filter((book) => book.status === 'complete').length
 report.complete = report.completedBooks === report.expectedBooks && report.collectedPages === report.expectedPages && report.errors.length === 0
 console.log(JSON.stringify(report, null, 2))
-if (!report.complete) process.exitCode = 1
+if (!report.complete) {
+	console.error(`古籍快照不完整。请按 README 的「古籍数据包」说明恢复到 ${corpusRoot}，或运行 npm run corpus:fetch 采集，再运行 npm run corpus:setup。`)
+	process.exitCode = 1
+}

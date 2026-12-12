@@ -331,9 +331,15 @@ if (process.env.CREATION_CHAIN_FIXTURE === '1') {
 		return person
 	}
 
-	// 参考小说：新建作品会自动固定登记卷次，未确认写作规格时章纲与正文都进不去（REQ-010、REQ-046）。
+	// 参考小说：此分支显式选用已登记小说，验证旧版规格兼容性。
 	async function confirmReference(project) {
-		const references = await call(project.routes.references)
+		let references = await call(project.routes.references)
+		if (!references.pinned) {
+			const series = references.registered.find(item => item.spec)
+			assert.ok(series, '该用例需要已登记写作规格的参考小说')
+			await call(project.routes.references, { action: 'pin', seriesKey: series.key })
+			references = await call(project.routes.references)
+		}
 		assert.ok(references.pinned, '本机需已登记参考小说，否则规格分支不会被覆盖')
 		if (references.pinned.version === null) {
 			await call(project.routes.references, { action: 'confirmSpec', version: references.pinned.pendingVersion })

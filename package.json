@@ -3,10 +3,11 @@
 	"version": "0.1.0",
 	"private": true,
 	"scripts": {
-		"dev": "next dev --hostname 127.0.0.1",
+		"dev": "next dev --hostname 127.0.0.1 --port 3210",
 		"build": "next build",
-		"start": "next start --hostname 127.0.0.1",
+		"start": "next start --hostname 127.0.0.1 --port 3210",
 		"corpus:fetch": "node scripts/fetch-history.mjs",
+		"corpus:setup": "npm run corpus:check && npm run corpus:index -- --protect-translations && npm run corpus:persons && npm run corpus:years",
 		"corpus:index": "node scripts/index-corpus.mjs",
 		"corpus:persons": "node scripts/index-corpus-persons.mjs",
 		"corpus:eras": "node scripts/build-reign-eras.mjs",
@@ -40,6 +41,8 @@
 		"radix-ui": "^1.8.1",
 		"react": "^19.1.0",
 		"react-dom": "^19.1.0",
+		"react-markdown": "^10.1.0",
+		"remark-gfm": "^4.0.1",
 		"sonner": "^2.0.8",
 		"sqlite-vec": "0.1.9"
 	},

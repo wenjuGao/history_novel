@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
@@ -12,6 +11,7 @@ import { seedStoryPlan } from './lib/story-chain.mjs'
 // 正文首次生成与重新生成的两段可区分文本；章纲重写由 fixture 依据请求里的章节编号编排。
 const originalBody = '首次生成的章节正文。'.repeat(20)
 const regeneratedBody = '重新生成后的章节正文。'.repeat(20)
+const selectionCandidate = '模型返回的局部改写。'
 
 if (process.env.REGENERATE_FIXTURE === '1') {
 	const seen = new Map()
@@ -25,6 +25,15 @@ if (process.env.REGENERATE_FIXTURE === '1') {
 		assert.equal(body.enable_thinking, false)
 		const payload = JSON.parse(body.messages[1].content)
 		if (process.env.REGENERATE_FIXTURE_LOG) appendFileSync(process.env.REGENERATE_FIXTURE_LOG, `${JSON.stringify({ stream: body.stream ?? false, payload })}\n`)
+
+		if (payload.selection) {
+			assert.equal(body.stream ?? false, false)
+			return Response.json({
+				id: 'fixture-selection',
+				choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify({ replacement: selectionCandidate }) }, finish_reason: 'stop' }],
+				usage: { prompt_tokens: 80, completion_tokens: 20, total_tokens: 100 },
+			})
+		}
 
 		// 章纲重生成走非流式 JSON：一次调用只交出所重写那一章的设定，证据编号只取请求里给到的编号。
 		if (body.stream !== true) {
@@ -99,7 +108,7 @@ if (process.env.REGENERATE_FIXTURE === '1') {
 	async function start() {
 		server = spawn(
 			process.execPath,
-			['--import', fileURLToPath(import.meta.url), 'node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', String(port)],
+			['--import', import.meta.url, 'node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', String(port)],
 			{
 				cwd: process.cwd(),
 				detached: true,
@@ -139,7 +148,11 @@ if (process.env.REGENERATE_FIXTURE === '1') {
 	async function stop() {
 		if (!server || server.exitCode !== null) return
 		const exited = once(server, 'exit')
-		process.kill(-server.pid, 'SIGTERM')
+		if (process.platform === 'win32') {
+			await once(spawn('taskkill.exe', ['/pid', String(server.pid), '/t', '/f'], { windowsHide: true }), 'exit')
+		} else {
+			process.kill(-server.pid, 'SIGTERM')
+		}
 		await exited
 	}
 
@@ -195,6 +208,14 @@ if (process.env.REGENERATE_FIXTURE === '1') {
 		state = await call(routes.story)
 		assert.equal(chapter(three).content, originalBody, '三章正文逐章生成并各自接受')
 		assert.equal(sentRequests().story.length, 3, '三次正文请求，一次一章')
+		const logList = await call(`/api/ai-logs?project=${projectId}`)
+		assert.equal(logList.total, 3)
+		const latest = await call('/api/ai-logs?id=' + logList.entries[0].id)
+		assert.equal(latest.purpose, '生成章节正文')
+		assert.equal(latest.status, 'success')
+		assert.equal(latest.parameters.stream, true)
+		assert.equal(latest.completionTokens, 100)
+		assert.equal(JSON.parse(latest.parameters.messages[1].content).chapter.id, three)
 
 		// REQ-060：覆盖本章已保存正文前必须明确确认；未确认时零请求、零改动。
 		const unconfirmed = await call(routes.story, { ...request, chapterId: two, action: 'regenerate' }, 400)
@@ -215,6 +236,9 @@ if (process.env.REGENERATE_FIXTURE === '1') {
 		// REQ-027：重生成请求仍只带本章一章的设定。
 		const lastStory = sentRequests().story.at(-1)
 		assert.equal(lastStory.chapter.id, two, '正文请求只携带被重生成的那一章')
+		const afterRewrite = await call(`/api/ai-logs?project=${projectId}`)
+		assert.equal(afterRewrite.total, 4)
+		assert.equal(afterRewrite.entries[0].purpose, '重写章节正文')
 
 		// 旧正文进备份表并可读回（GET ?backup=<chapterId>）。
 		const backupView = await call(`${routes.story}?backup=${two}`)
@@ -293,7 +317,7 @@ if (process.env.REGENERATE_FIXTURE === '1') {
 		assert.equal(chapter(three).content, originalBody, '后章正文原样带入新版本')
 		await call(routes.story, { ...request, action: 'approve', allowExternalTransfer: true, evidenceConfirmed: true })
 
-		// 剧情提案调整后（新增已采用史实让提案输入哈希变化），两类重新生成都必须先回到提案步骤。
+		// 新增未被提案引用的素材不阻断重生成，修改作品范围才需要重新核对提案。
 		const people = (await call(routes.setup)).people
 		await call(routes.events, {
 			action: 'add',
@@ -306,6 +330,8 @@ if (process.env.REGENERATE_FIXTURE === '1') {
 			confirmed: true,
 			participants: [people[0].id],
 		})
+		assert.equal((await call(routes.outline)).proposalBlocked, false, '未引用的新素材不应阻断重新生成')
+		await call(routes.scope, { startYear: 899, endYear: 910, region: '汴州、洛阳' }, 200, 'PUT')
 		const outlineState = await call(routes.outline)
 		assert.equal(outlineState.proposalBlocked, true, '提案类拦截要可区分，界面据此保留重新生成入口')
 		assert.ok(outlineState.proposalIssue, '已保存章纲的过期原因随 GET 回显')
@@ -323,8 +349,95 @@ if (process.env.REGENERATE_FIXTURE === '1') {
 		assert.equal(backupRows.filter((row) => !row.content).length, 0, '空正文不写归档行')
 		archived.close()
 
+		const selectionChain = await seedStoryPlan(base, { name: '选区改写隔离测试', plannedChapters: 2 })
+		const selectionRoute = selectionChain.routes.story
+		const selectionPlan = { version: selectionChain.state.version, planHash: selectionChain.state.planHash }
+		const [target, following] = selectionChain.state.plan.chapters.map((item) => item.id)
+		await call(selectionRoute, { ...selectionPlan, action: 'approve', allowExternalTransfer: true, evidenceConfirmed: true })
+		for (const chapterId of [target, following]) {
+			await call(selectionRoute, { ...selectionPlan, chapterId, action: 'generate' }, 202)
+			await waitForChapter(selectionRoute, chapterId, 'draft')
+			await call(selectionRoute, { ...selectionPlan, chapterId, action: 'accept' })
+		}
+		const before = await call(selectionRoute)
+		const prior = before.chapters.find((item) => item.chapterId === target)
+		// 正文含多处相同的文本，改写第二处来区分按位置替换和全局查找替换。
+		const selectionStart = '首次生成的章节正文。'.length
+		const selectionEnd = selectionStart * 2
+		const selected = {
+			start: selectionStart, end: selectionEnd, original: prior.content.slice(selectionStart, selectionEnd),
+			inputHash: prior.inputHash, updatedAt: prior.updatedAt,
+		}
+		const targetRequest = { ...selectionPlan, chapterId: target, selection: selected }
+		const instruction = '缩短句子并保留线索'
+		const generated = await call(selectionRoute, { ...targetRequest, action: 'rewrite-selection', fragment: selected.original, instruction })
+		assert.equal(generated.replacement, selectionCandidate)
+		const aiInput = sentRequests().plans.at(-1)
+		assert.equal(aiInput.authorInstruction, instruction)
+		assert.equal(aiInput.globalConstraints.proposal.title, selectionChain.state.plan.proposal.title)
+		assert.equal(aiInput.chapterConstraints.chapter.id, target)
+		assert.ok(aiInput.chapterConstraints.evidence.length)
+		assert.equal(aiInput.selection.before + aiInput.selection.original + aiInput.selection.after, prior.content)
+		const previewed = await call(selectionRoute)
+		assert.equal(previewed.chapters[0].content, prior.content, '模型预览不写入正文')
+		assert.equal(previewed.usage.spentTokens - before.usage.spentTokens, 100, '选区改写纳入累计调用用量')
+		const replacement = '作者修改后的片段。'
+		await call(selectionRoute, { ...targetRequest, action: 'replace-selection', replacement })
+		await call(selectionRoute, { ...targetRequest, action: 'replace-selection', replacement: '过期选区' }, 409)
+		const updated = await call(selectionRoute)
+		assert.equal(updated.chapters[0].content, prior.content.slice(0, selectionStart) + replacement + prior.content.slice(selectionEnd))
+		assert.equal(updated.chapters[0].status, 'draft')
+		assert.equal(updated.chapters.find((item) => item.chapterId === following).needsReview, 1)
+		assert.equal((await call(`${selectionRoute}?backup=${target}`)).backup.content, prior.content)
+
+		const arcRoute = `/api/projects/${selectionChain.projectId}/arc`
+		const arcInput = await call(arcRoute)
+		const anchor = arcInput.events.at(-1)
+		const reason = '先让证人作出取舍，再回看风波始末。'
+		const savedArc = await call(arcRoute, { version: 0, brief: reason, nodes: [
+			{ id: 'anchor', eventId: anchor.id, title: anchor.title, connection: '从已核对史事开场', personIds: [arcInput.people[0].id] },
+			{ id: 'bridge', eventId: null, title: '夜入驿站', connection: '主角先保护证人，再追查书信', personIds: [arcInput.people[0].id] },
+		] }, 200, 'PUT')
+		assert.equal(savedArc.arc.version, 1)
+		await call(arcRoute, { version: 0, brief: reason, nodes: savedArc.arc.nodes }, 409, 'PUT')
+		const profiles = await call(`/api/projects/${selectionChain.projectId}/profiles`)
+		assert.equal(profiles.persons.find((person) => person.id === arcInput.people[0].id).profileSource, 'arc')
+		const proposed = await call(selectionChain.routes.proposals, { action: 'local' })
+		const arcProposal = proposed.proposals.find((item) => item.title === '作者确认的故事脉络')
+		assert.ok(arcProposal)
+		await call(selectionChain.routes.proposals, { action: 'select', slot: arcProposal.slot })
+		await call(selectionChain.routes.outline, { action: 'skeleton', plannedChapters: 2 })
+		const planned = await call(selectionRoute)
+		const sources = planned.plan.generationContext.evidence
+		assert.equal(sources[0].sourceEventId, anchor.id, '脉络节点按稳定事件 ID 优先取材')
+		assert.deepEqual(new Set(sources.map(item => item.id)), new Set([sources[0].id, ...arcProposal.evidence]), '保留选定提案引用的依据')
+		assert.deepEqual(planned.plan.chapters.flatMap(item => item.historyEvidence), [sources[0].id], '额外依据不强制编入章节')
+		assert.match(planned.plan.chapters[1].plot[0], /夜入驿站/)
+		const threadId = 'missing-letter'
+		const withThread = { ...planned.plan, threads: [{ id: threadId, title: '遗失的书信', reveal: '第二章才揭示信上署名。', plant: target, developments: [], payoff: following }] }
+		await call(selectionRoute, { expectedVersion: planned.version, plan: { ...withThread, chapters: [...withThread.chapters].reverse() } }, 400, 'PUT')
+		await call(selectionRoute, { expectedVersion: planned.version, plan: withThread }, 200, 'PUT')
+		let threaded = await call(selectionRoute)
+		assert.equal(threaded.chapters[0].content, updated.chapters[0].content)
+		assert.equal(threaded.chapters.find((item) => item.chapterId === following).needsReview, 1)
+		const versioned = { version: threaded.version, planHash: threaded.planHash }
+		const acceptState = { summary: '作者确认本章已落实伏笔。', locations: [], relations: [], knowledge: [], threads: [] }
+		const planted = threaded.chapters.find((item) => item.chapterId === target)
+		await call(selectionRoute, { ...versioned, action: 'accept', chapterId: target, expectedInputHash: planted.inputHash, storyState: acceptState, completedThreads: [threadId] })
+		await call(selectionRoute, { ...versioned, action: 'approve', allowExternalTransfer: true, evidenceConfirmed: true })
+		await call(selectionRoute, { ...versioned, action: 'regenerate', chapterId: following, regenerateConfirmed: true }, 202)
+		threaded = await waitForChapter(selectionRoute, following, 'draft')
+		const threadInput = sentRequests().story.at(-1)
+		assert.deepEqual(threadInput.threadDirection.open, [{ id: threadId, title: '遗失的书信' }])
+		assert.equal(threadInput.threadDirection.tasks[0].phase, 'payoff')
+		assert.equal(threadInput.threadDirection.tasks[0].reveal, withThread.threads[0].reveal)
+		const payoffDraft = threaded.chapters.find((item) => item.chapterId === following)
+		await call(selectionRoute, { ...versioned, action: 'accept', chapterId: following, expectedInputHash: payoffDraft.inputHash, storyState: acceptState, completedThreads: [threadId] })
+		threaded = await call(selectionRoute)
+		assert.ok(threaded.storyStates.find((item) => item.chapterId === following).threads.includes(`[伏笔:${threadId}:payoff]`))
+
 		console.log(
-			'PASS: chapter plan and chapter body regeneration entries, overwrite confirmation, archive-before-overwrite with restore, downstream review marking, one chapter per request, proposal-boundary gating and plan revision carrying drafts forward; provider network replaced by fixture.',
+			'PASS: regeneration, revision handling, selection rewrite, confirmed arc sourcing, default profiles, and cross-chapter foreshadowing with provider fixture.',
 		)
 	} catch (error) {
 		console.error(logs)

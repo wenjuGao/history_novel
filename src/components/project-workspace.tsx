@@ -22,13 +22,16 @@ export function useProject() {
 	return value;
 }
 
-const steps: Array<{ slug: string; title: string }> = [
-	{ slug: "scope", title: "范围与史料" },
-	{ slug: "references", title: "参考资料" },
-	{ slug: "events", title: "事件" },
-	{ slug: "persons", title: "人物" },
-	{ slug: "proposals", title: "剧情提案" },
-	{ slug: "outline", title: "章纲" },
+const steps = [
+	{ slug: "scope", title: "创作设想" },
+	{ slug: "proposals", title: "故事构思" },
+	{ slug: "outline", title: "章节规划" },
+];
+const materials = [
+	["people", "人物库"],
+	["events", "历史事件"],
+	["references", "参考资料"],
+	["persons", "人物设定"],
 ];
 
 /** 作品域布局：URL 中的作品 ID 为唯一真源，切作品整树重建（StoryProvider key）。 */
@@ -76,9 +79,7 @@ export function ProjectWorkspace({
 					<header className="flex shrink-0 flex-col gap-2.5 border-b border-border bg-surface px-6 py-3">
 						<div className="flex min-w-0 items-center justify-between gap-4">
 							<div className="flex min-w-0 items-center gap-2.5">
-								<span className="grid size-8 shrink-0 place-items-center rounded-sm bg-primary font-serif text-[13px] text-primary-foreground">
-									稿
-								</span>
+								<span className="grid size-8 shrink-0 place-items-center rounded-sm bg-primary font-serif text-[13px] text-primary-foreground">稿</span>
 								<div className="flex min-w-0 flex-col">
 									<h1 className="truncate font-serif text-[16px] leading-tight text-foreground">{project.name}</h1>
 									<p className="text-[11px] text-muted-foreground">
@@ -101,7 +102,7 @@ export function ProjectWorkspace({
 									href="/"
 									className="shrink-0 rounded-sm border border-border px-2.5 py-1 text-[12px] text-foreground transition-colors hover:bg-muted"
 								>
-									返回概览
+									返回我的作品
 								</Link>
 							</div>
 						</div>
@@ -109,7 +110,7 @@ export function ProjectWorkspace({
 							<ol className="flex min-w-0 items-center gap-1 overflow-x-auto">
 								{steps.map((step, index) => {
 									const href = `${base}/setup/${step.slug}`;
-									const active = pathname === href;
+									const active = pathname === href || (step.slug === "proposals" && pathname === base + "/setup/arc");
 									return (
 										<li key={step.slug} className="flex items-center gap-1">
 											<Link
@@ -125,7 +126,9 @@ export function ProjectWorkspace({
 												<span className="font-mono text-[10px]">{String(index + 1).padStart(2, "0")}</span>
 												{step.title}
 											</Link>
-											<span aria-hidden className="text-[10px] text-muted-foreground/60">›</span>
+											<span aria-hidden className="text-[10px] text-muted-foreground/60">
+												›
+											</span>
 										</li>
 									);
 								})}
@@ -141,8 +144,22 @@ export function ProjectWorkspace({
 										)}
 									>
 										<BookOpenText size={14} strokeWidth={1.8} />
-										章节目录与正文
+										04 正文创作
 									</Link>
+								</li>
+								<li className="ml-auto flex items-center gap-1 border-l pl-3">
+									{materials.map(([slug, name]) => (
+										<Link
+											key={slug}
+											href={base + "/setup/" + slug}
+											className={cn(
+												"whitespace-nowrap rounded px-2 py-1 text-xs hover:bg-muted",
+												pathname.endsWith("/" + slug) ? "bg-muted text-primary" : "text-muted-foreground",
+											)}
+										>
+											{name}
+										</Link>
+									))}
 								</li>
 							</ol>
 						</nav>

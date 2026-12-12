@@ -3,11 +3,11 @@
 // 未设置 TEST_BASE_URL 时脚本自己起一台挂了假模型端点的服务，模型请求全部由本机拦截，不外呼真实百炼。
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+
 import Database from 'better-sqlite3'
 
 const dataDir = process.env.HISTORY_DATA_DIR
@@ -27,7 +27,7 @@ async function startFixtureServer() {
 		process.execPath,
 		[
 			'--import',
-			fileURLToPath(new URL('./lib/fake-profile-provider.mjs', import.meta.url)),
+			new URL('./lib/fake-profile-provider.mjs', import.meta.url).href,
 			'node_modules/next/dist/bin/next',
 			'dev',
 			'--hostname',
@@ -37,7 +37,7 @@ async function startFixtureServer() {
 		],
 		{
 			cwd: process.cwd(),
-			detached: true,
+			detached: process.platform !== 'win32', windowsHide: true,
 			env: {
 				...process.env,
 				HISTORY_TEST_BUILD: '1',
@@ -204,11 +204,11 @@ try {
 	const staleSelect = await call(`/api/projects/${projectId}/proposals`, { action: 'select', slot: 2 }, 409)
 	assert.match(staleSelect.error, /史实已变化/)
 
-	// 3. 区间校验：颠倒、超出范围、段内无事件都要说清原因，不落库。
+	// 3. 区间校验：颠倒、超出范围仍拒绝，未采用史实的区间可以先规划。
 	assert.match((await call(`/api/projects/${projectId}/proposals`, { action: 'window', startYear: 805, endYear: 801 }, 400)).error, /不能晚于结束年份/)
 	assert.match((await call(`/api/projects/${projectId}/proposals`, { action: 'window', startYear: 900, endYear: 905 }, 400)).error, /重叠/)
-	assert.match((await call(`/api/projects/${projectId}/proposals`, { action: 'window', startYear: 806, endYear: 810 }, 400)).error, /没有可作依据/)
-	assert.deepEqual((await call(`/api/projects/${projectId}/proposals`)).window, { startYear: 802, endYear: 803 }, '被拒的区间不改动已保存设定')
+	await call(`/api/projects/${projectId}/proposals`, { action: 'window', startYear: 806, endYear: 810 })
+	assert.deepEqual((await call(`/api/projects/${projectId}/proposals`)).evidence, [])
 	assert.match((await call(`/api/projects/${projectId}/proposals`, { action: 'window', startYear: 802 }, 400)).error, /同时填写/)
 
 	// 4. 本地提案吃本段事件，并把自定义录入落进三份草稿。
@@ -284,7 +284,8 @@ try {
 	}
 	if (server) {
 		try {
-			process.kill(-server.pid, 'SIGTERM')
+			if (process.platform === 'win32') spawnSync('taskkill', ['/PID',String(server.pid),'/T','/F'],{windowsHide:true})
+			else process.kill(-server.pid, 'SIGTERM')
 		} catch {
 			server.kill('SIGTERM')
 		}

@@ -2,7 +2,10 @@ import 'server-only'
 
 import { createHash } from 'node:crypto'
 import { db } from '@/lib/db'
-import { MAX_PLAN_CHAPTERS } from '@/lib/plan-limits'
+import { pinEvidenceNumbers } from '@/lib/plot-events'
+import { MAX_PLAN_CHAPTERS, MAX_PLAN_BYTES } from '@/lib/plan-limits'
+import type { StoryArc } from '@/lib/story-arc'
+import { threadIssues, threadTasks, validThreadShape, type StoryThread } from '@/lib/story-threads'
 
 export type Chapter = {
 	id: string
@@ -18,8 +21,9 @@ export type Chapter = {
 }
 
 export type GenerationContext = {
+	storyArc?: StoryArc & { people: Array<{ id: string; name: string }> }
 	scope: unknown
-	reference: { title?: string; coverage?: string; writingSpecification?: string; originalWritingSpecification?: string[]; specSha256?: string; specVersion?: number }
+	reference: { styleChosen?: boolean; title?: string; coverage?: string; writingSpecification?: string; originalWritingSpecification?: string[]; specSha256?: string; specVersion?: number }
 	historicalCharacters: string[]
 	associationPreview: string
 	fiction: unknown[]
@@ -50,6 +54,7 @@ export type StoryPlan = {
 	historicalAnchors: Array<{ evidenceId: string; fact: string }>
 	fictionBoundary: string[]
 	chapters: Chapter[]
+	threads?: StoryThread[]
 	humanReviewQuestions: string[]
 	generationContext?: GenerationContext
 }
@@ -83,6 +88,7 @@ export function validPlan(value: unknown): value is StoryPlan {
 		typeof plan.synopsis !== 'string' || plan.synopsis.length > 10000 ||
 		typeof plan.centralQuestion !== 'string' || plan.centralQuestion.length > 2000 ||
 		!Array.isArray(plan.chapters) || plan.chapters.length < 1 || plan.chapters.length > MAX_PLAN_CHAPTERS ||
+		(plan.threads !== undefined && !validThreadShape(plan.threads)) ||
 		!Array.isArray(plan.scope?.regions) || !Array.isArray(plan.historicalAnchors) ||
 		!Array.isArray(plan.fictionBoundary) || !Array.isArray(plan.humanReviewQuestions)
 	) return false
@@ -154,6 +160,9 @@ function carryForwardChapters(
 	newPlanHash: string,
 	oldChapters: Chapter[],
 	newChapters: Chapter[],
+	oldThreads: StoryThread[],
+	newThreads: StoryThread[],
+	arcChanged: boolean,
 	now: string,
 ) {
 	const drafts = db
@@ -199,10 +208,14 @@ function carryForwardChapters(
 	let preserved = 0
 	let needsReview = 0
 	let carried = 0
-	for (const chapter of newChapters) {
+	for (const [index, chapter] of newChapters.entries()) {
 		const draft = draftsById.get(chapter.id)
-		if (!draft) continue
-		const settingChanged = oldSignatures.get(chapter.id) !== chapterSignature(chapter)
+		if (!draft) {
+			prefixIntact = false
+			continue
+		}
+		const settingChanged = arcChanged || oldChapters[index]?.id !== chapter.id || oldSignatures.get(chapter.id) !== chapterSignature(chapter) ||
+			JSON.stringify(threadTasks(oldThreads, chapter.id)) !== JSON.stringify(threadTasks(newThreads, chapter.id))
 		const intact = draft.status === 'accepted' && draft.needsReview !== 1 && !settingChanged && prefixIntact
 		const state = statesById.get(chapter.id) ?? null
 		if (intact) {
@@ -239,14 +252,18 @@ function carryForwardChapters(
 
 // 人工确认按 (project_id, plan_version) 保存，因此新版本仍会撤销上一次方案级确认；
 // 章节正文与已固化故事状态由 carryForwardChapters 继承到新版本，不会退回未生成。
-export function commitPlan(projectId: string, plan: StoryPlan, expectedVersion: number | null) {
-	const planJson = JSON.stringify(plan)
-	if (Buffer.byteLength(planJson, 'utf8') > 250_000) throw new Error('规划内容过大。')
-	const planHash = sha256(planJson)
-	const now = new Date().toISOString()
-
+export function commitPlan(projectId: string, input: StoryPlan, expectedVersion: number | null) {
 	return db.transaction(() => {
 		const current = readPlan(projectId)
+		pinEvidenceNumbers(projectId)
+		const previous = current ? parsePlan(current) : null
+		const plan = input.threads === undefined && previous?.threads?.length ? { ...input, threads: previous.threads } : input
+		const issues = threadIssues(plan.threads ?? [], plan.chapters)
+		if (issues.length) throw new Error(issues.join(' '))
+		const planJson = JSON.stringify(plan)
+		if (Buffer.byteLength(planJson, 'utf8') > MAX_PLAN_BYTES) throw new Error('规划内容过大。')
+		const planHash = sha256(planJson)
+		const now = new Date().toISOString()
 		if (!current) {
 			if (expectedVersion !== null && expectedVersion !== 0) throw new PlanVersionError()
 			db.prepare('INSERT INTO story_plans(project_id, version, plan_json, plan_hash, updated_at) VALUES (?, 1, ?, ?, ?)').run(projectId, planJson, planHash, now)
@@ -262,7 +279,8 @@ export function commitPlan(projectId: string, plan: StoryPlan, expectedVersion: 
 		db.prepare('INSERT INTO story_plan_revisions(project_id, version, plan_json, plan_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(projectId, version, planJson, planHash, now)
 		db.prepare('UPDATE story_plans SET version = ?, plan_json = ?, plan_hash = ?, updated_at = ? WHERE project_id = ?').run(version, planJson, planHash, now, projectId)
 		db.prepare('UPDATE projects SET version = version + 1, updated_at = ? WHERE id = ?').run(now, projectId)
-		const carried = carryForwardChapters(projectId, current.version, version, planHash, parsePlan(current).chapters, plan.chapters, now)
+		const arcChanged = previous!.generationContext?.storyArc?.version !== plan.generationContext?.storyArc?.version
+		const carried = carryForwardChapters(projectId, current.version, version, planHash, previous!.chapters, plan.chapters, previous!.threads ?? [], plan.threads ?? [], arcChanged, now)
 		return { version, planHash, planJson, ...carried }
 	})()
 }

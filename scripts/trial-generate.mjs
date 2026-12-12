@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import OpenAI from 'openai'
+import { logTrialCall } from './lib/trial-model.mjs'
 import nextEnv from '@next/env'
 nextEnv.loadEnvConfig(process.cwd())
 
@@ -227,7 +228,7 @@ if (process.argv.includes('--help')) {
 		await lock.close()
 		const client = new OpenAI({ apiKey, baseURL: resolveBailianEndpoint(process.env.BAILIAN_BASE_URL), maxRetries: 0, timeout: 120000 })
 		try {
-			const result = await client.chat.completions.create({
+			const result = await logTrialCall(client, '试写章节正文', chapterId, {
 				model: 'qwen3.8-max',
 				messages: [
 					{ role: 'system', content: system },

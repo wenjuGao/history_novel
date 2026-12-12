@@ -164,7 +164,7 @@ export function RelationArc({
 	edges: ArcEdge[];
 	focus: string | null;
 	onFocusChange: (name: string | null) => void;
-	onAdopt: (edge: ArcEdge) => void;
+	onAdopt?: (edge: ArcEdge) => void;
 	adopting: string | null;
 	note: string;
 	emptyHint?: string;
@@ -378,7 +378,7 @@ export function RelationArc({
 								查原文
 							</a>
 						)}
-						{active.edge.status === "candidate" &&
+						{onAdopt && active.edge.status === "candidate" &&
 							(() => {
 								const missing = missingOf(active.edge);
 								if (missing.length > 0) return <p className="mt-0.5 text-warning">需先为 {missing.join("、")} 建立人物档案</p>;

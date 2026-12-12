@@ -73,6 +73,10 @@
 		min-height: 100%;
 		background: var(--background);
 		color-scheme: light;
+		scrollbar-color: color-mix(in oklab, var(--muted-foreground) 58%, transparent) transparent;
+	}
+	* {
+		scrollbar-width: thin;
 	}
 	html.dark {
 		color-scheme: dark;

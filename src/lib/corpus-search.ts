@@ -1,6 +1,7 @@
 import 'server-only'
 
 import OpenAI from 'openai'
+import { logAiCall } from './ai-call-log.mjs'
 
 import { db } from '@/lib/db'
 import { embeddingConfiguration } from './embedding-config.mjs'
@@ -59,12 +60,12 @@ async function vectorCandidates(query: string, k: number): Promise<string[]> {
 	if (!state || !config) return []
 	try {
 		const client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL, maxRetries: 0, timeout: 30000 })
-		const response = await client.embeddings.create({
+		const response = await logAiCall(db, { purpose: '史料向量检索', apiKey: config.apiKey }, {
 			model: state.model,
 			input: [query],
 			dimensions: state.dim,
-			encoding_format: 'float',
-		})
+			encoding_format: 'float' as const,
+		}, (params) => client.embeddings.create(params))
 		const embedding = response.data[0]?.embedding
 		if (!embedding) return []
 		const vector = normalizeVector(embedding as number[], state.dim)

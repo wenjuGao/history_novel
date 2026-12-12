@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 import { indexCorpus } from '../src/lib/corpus-import.mjs'
@@ -11,13 +12,24 @@ const valueOf = (name, fallback) => {
 }
 
 if (flag('help')) {
-	console.log('用法：npm run corpus:index [-- --corpus-root <目录>] [-- --data-dir <目录>]')
+	console.log('用法：npm run corpus:index [-- --corpus-root <目录> --protect-translations]')
 	console.log('把本机维基文库快照及已下载的清史、民国原文写入共享史料库，初始化时为作品绑定书目。')
+	console.log('--protect-translations：供 corpus:setup 使用，已有白话译文时停止，避免后续重建年份索引清空译文。')
 	process.exit(0)
 }
 
+const corpusRoot = path.resolve(valueOf('corpus-root', process.env.HISTORY_CORPUS_DIR || 'data/local/corpus/wikisource'))
+const reportPath = path.join(corpusRoot, 'report.json')
+if (!existsSync(reportPath)) {
+	console.error(`缺少 ${reportPath}。请按 README 恢复古籍数据包或运行 npm run corpus:fetch，再运行 npm run corpus:setup。`)
+	process.exit(1)
+}
 const { database } = openDatabase()
-const corpusRoot = path.resolve(valueOf('corpus-root', path.join(process.cwd(), 'data/local/corpus/wikisource')))
+if (flag('protect-translations') && database.prepare("SELECT 1 FROM corpus_entry WHERE text_modern <> '' LIMIT 1").get()) {
+	console.error('此工作区已有白话译文，重建年份索引会清空译文，已停止初始化。如只需校验快照，请运行 npm run corpus:check。')
+	database.close()
+	process.exit(1)
+}
 const started = Date.now()
 console.log(`索引语料：${corpusRoot}`)
 const summary = await indexCorpus(database, {
