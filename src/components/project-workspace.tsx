@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { BookOpenText, LoaderCircle } from "lucide-react";
+import { BookOpenText, LoaderCircle, Send } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -145,6 +145,21 @@ export function ProjectWorkspace({
 									>
 										<BookOpenText size={14} strokeWidth={1.8} />
 										04 正文创作
+									</Link>
+								</li>
+								<li>
+									<Link
+										href={`${base}/publish`}
+										aria-current={pathname.startsWith(`${base}/publish`) ? "page" : undefined}
+										className={cn(
+											"flex items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-[12px] transition-colors",
+											pathname.startsWith(`${base}/publish`)
+												? "bg-primary/10 font-medium text-primary ring-1 ring-primary/25 ring-inset"
+												: "text-muted-foreground hover:bg-muted hover:text-foreground",
+										)}
+									>
+										<Send size={14} strokeWidth={1.8} />
+										05 投稿发布
 									</Link>
 								</li>
 								<li className="ml-auto flex items-center gap-1 border-l pl-3">
