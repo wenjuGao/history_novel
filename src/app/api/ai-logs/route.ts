@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 const pageSize = 20
 // 最长请求时限为 10 分钟。进程意外退出后，未能更新的记录不能一直显示为调用中。
 const columns = `
-	l.id, l.purpose, l.detail, l.model, l.project_id AS projectId, p.name AS projectName,
+	l.id, l.purpose, l.detail, l.model, l.project_id AS projectId, coalesce(p.book_title, p.name) AS projectName,
 	l.started_at AS startedAt, l.duration_ms AS durationMs, l.request_id AS requestId,
 	l.prompt_tokens AS promptTokens, l.completion_tokens AS completionTokens, l.error_summary AS error,
 	CASE WHEN l.status='running' AND l.started_at < (unixepoch() - 900) * 1000 THEN 'unknown' ELSE l.status END AS status`
@@ -49,7 +49,7 @@ export function GET(request: NextRequest) {
 		const entries = db.prepare(`SELECT ${columns} ${source} ${where} ORDER BY l.id DESC LIMIT ? OFFSET ?`)
 			.all(...values, pageSize, (page - 1) * pageSize)
 		const purposes = db.prepare('SELECT DISTINCT purpose FROM ai_call_logs ORDER BY purpose').pluck().all()
-		const projects = db.prepare('SELECT id, name FROM projects WHERE id IN (SELECT DISTINCT project_id FROM ai_call_logs) ORDER BY name').all()
+		const projects = db.prepare('SELECT id, coalesce(book_title, name) AS name FROM projects WHERE id IN (SELECT DISTINCT project_id FROM ai_call_logs) ORDER BY name').all()
 		return json({ entries, total, pages: Math.max(1, Math.ceil(total / pageSize)), purposes, projects })
 	} catch {
 		return json({ error: '读取 AI 调用日志失败，请稍后重试。' }, 500)

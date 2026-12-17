@@ -9,6 +9,8 @@ export type ProjectStatus = 'serializing' | 'completed'
 export type Project = {
 	id: string
 	name: string
+	bookTitle: string | null
+	coverId: number | null
 	createdAt: string
 	updatedAt: string
 	version: number
@@ -19,6 +21,8 @@ export type Project = {
 type ProjectRow = {
 	id: string
 	name: string
+	book_title?: string | null
+	cover_id?: number | null
 	created_at: string
 	updated_at: string
 	version: number
@@ -28,7 +32,9 @@ type ProjectRow = {
 function toProject(row: ProjectRow): Project {
 	return {
 		id: row.id,
-		name: row.name,
+		name: row.book_title ?? row.name,
+		bookTitle: row.book_title ?? null,
+		coverId: row.cover_id ?? null,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
 		version: row.version,
@@ -36,13 +42,16 @@ function toProject(row: ProjectRow): Project {
 	}
 }
 
+const projectColumns = `p.id, p.name, p.book_title, p.created_at, p.updated_at, p.version, p.status,
+	(SELECT id FROM book_cover_rounds WHERE project_id = p.id AND selected = 1) AS cover_id`
+
 export function listProjects(): Project[] {
-	const rows = db.prepare('SELECT id, name, created_at, updated_at, version, status FROM projects ORDER BY updated_at DESC').all() as ProjectRow[]
+	const rows = db.prepare(`SELECT ${projectColumns} FROM projects p ORDER BY p.updated_at DESC`).all() as ProjectRow[]
 	return rows.map(toProject)
 }
 
 export function getProject(id: string): Project | null {
-	const row = db.prepare('SELECT id, name, created_at, updated_at, version, status FROM projects WHERE id = ?').get(id) as ProjectRow | undefined
+	const row = db.prepare(`SELECT ${projectColumns} FROM projects p WHERE p.id = ?`).get(id) as ProjectRow | undefined
 	return row ? toProject(row) : null
 }
 

@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useStory, type Chapter, type ChapterBackup, type ChapterDraft, type StoryStateEntry } from "@/components/story-provider";
 import { ChapterSelectionEditor } from "@/components/chapter-selection-editor";
+import { useProject } from "@/components/project-workspace";
 import { StoryThreadsPanel } from "@/components/panels/story-threads-panel";
 import { isThreadMarker, threadIssues, threadMarker, threadPhaseNames, threadTasks } from "@/lib/story-threads";
 import { cn } from "@/lib/utils";
@@ -117,6 +118,7 @@ export function ChapterWorkspace({
 	initialView?: "outline" | "reading";
 }) {
 	const story = useStory();
+	const { project } = useProject();
 	const { data, plan, status } = story;
 	const [view, setView] = useState<"outline" | "reading">(initialView ?? "outline");
 	const [focused,setFocused] = useState(false);
@@ -409,7 +411,8 @@ export function ChapterWorkspace({
 
 	function exportManuscript() {
 		if (!plan) return;
-		const lines: string[] = [`# ${plan.title || "未命名作品"}`, "", plan.synopsis, ""];
+		const title = project.bookTitle ?? (plan.title || "未命名作品");
+		const lines: string[] = [`# ${title}`, "", plan.synopsis, ""];
 		let exported = 0;
 		plan.chapters.forEach((chapter, index) => {
 			const draft = drafts.get(chapter.id);
@@ -425,7 +428,7 @@ export function ChapterWorkspace({
 		const url = URL.createObjectURL(blob);
 		const anchor = document.createElement("a");
 		anchor.href = url;
-		anchor.download = `${plan.title || "未命名作品"}-${exported}章.md`;
+		anchor.download = `${title}-${exported}章.md`;
 		document.body.append(anchor);
 		anchor.click();
 		anchor.remove();

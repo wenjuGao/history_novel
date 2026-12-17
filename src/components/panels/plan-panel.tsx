@@ -65,7 +65,7 @@ export function PlanPanel({ onSaved }: { onSaved?: () => void }) {
 
 			<div className="flex flex-col gap-3">
 				<div className="flex flex-col gap-1.5">
-					<Label htmlFor="plan-title">作品标题</Label>
+					<Label htmlFor="plan-title">章纲标题</Label>
 					<Input
 						id="plan-title"
 						maxLength={120}

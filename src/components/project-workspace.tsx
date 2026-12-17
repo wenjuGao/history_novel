@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { StoryProvider } from "@/components/story-provider";
+import { BookDesignLinks } from "@/components/book-design-links";
 import type { ProjectSummary } from "@/components/create-project-dialog";
 
 type ProjectValue = {
@@ -77,7 +78,7 @@ export function ProjectWorkspace({
 			<StoryProvider key={project.id} projectId={project.id}>
 				<div className="flex h-full min-h-0 flex-col">
 					<header className="flex shrink-0 flex-col gap-2.5 border-b border-border bg-surface px-6 py-3">
-						<div className="flex min-w-0 items-center justify-between gap-4">
+						<div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
 							<div className="flex min-w-0 items-center gap-2.5">
 								<span className="grid size-8 shrink-0 place-items-center rounded-sm bg-primary font-serif text-[13px] text-primary-foreground">稿</span>
 								<div className="flex min-w-0 flex-col">
@@ -87,7 +88,8 @@ export function ProjectWorkspace({
 									</p>
 								</div>
 							</div>
-							<div className="flex shrink-0 items-center gap-2">
+							<div className="flex flex-wrap items-center gap-2">
+								<BookDesignLinks projectId={project.id} />
 								<Button
 									size="sm"
 									variant="outline"

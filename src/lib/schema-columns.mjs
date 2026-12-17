@@ -6,6 +6,7 @@ export const addedColumns = {
 	// ALTER TABLE 补不了 CHECK，取值一律由 lib/projects.ts 的 setProjectStatus 把关。
 	projects: {
 		status: "TEXT NOT NULL DEFAULT 'serializing'",
+		book_title: 'TEXT',
 	},
 	story_plan_approvals: {
 		billing_mode: "TEXT NOT NULL DEFAULT 'pay-as-you-go'",

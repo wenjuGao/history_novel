@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, LayoutGrid, List, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CreateProjectDialog, type ProjectSummary } from "@/components/create-project-dialog";
+import { BookDesignLinks } from "@/components/book-design-links";
 import { cn } from "@/lib/utils";
 
 type WorkEntry = "scope" | "references" | "persons" | "events" | "proposals" | "outline" | "chapters";
@@ -99,18 +101,23 @@ export function WorksHome({ works }: { works: WorkSummary[] }) {
 						? "grid gap-3 md:grid-cols-2 xl:grid-cols-3"
 						: "divide-y divide-border rounded-lg border border-border bg-surface"}>
 						{list.map((work) => (
-							<li key={work.id} className="min-w-0">
+							<li key={work.id} className={cn(
+								"flex min-w-0 gap-2",
+								grid ? "flex-col rounded-lg border border-border bg-surface p-4 shadow-sm" : "flex-wrap items-center px-3 py-2.5",
+							)}>
 								<Link
 									href={`/projects/${work.id}`}
 									className={cn(
-										"grid h-full items-center gap-x-3 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+										"grid min-w-0 flex-1 items-center gap-x-3 rounded-md transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 										grid
-											? "grid-cols-[auto_minmax(0,1fr)] gap-y-4 rounded-lg border border-border bg-surface p-4 shadow-sm hover:border-primary/40 hover:bg-muted/35"
-											: "grid-cols-[auto_minmax(0,1fr)] gap-y-1.5 rounded-md px-3 py-2.5 hover:bg-muted/60 sm:grid-cols-[auto_minmax(0,1fr)_auto]",
+											? "grid-cols-[auto_minmax(0,1fr)] gap-y-3"
+											: "basis-56 grid-cols-[auto_minmax(0,1fr)] gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]",
 									)}
 								>
 									<span className={cn("grid place-items-center rounded-md bg-primary/10 text-primary", grid ? "size-11" : "size-8")}>
-										<BookOpen className={grid ? "size-5" : "size-4"} aria-hidden="true" />
+										{work.coverId ? (
+											<Image src={`/api/projects/${work.id}/book-design?cover=${work.coverId}`} alt="" width={32} height={48} unoptimized className="size-full rounded-md object-contain" />
+										) : <BookOpen className={grid ? "size-5" : "size-4"} aria-hidden="true" />}
 									</span>
 									<span className="flex min-w-0 flex-col gap-0.5">
 										<strong className={cn("break-words font-serif text-foreground", grid ? "text-lg" : "text-sm")}>{work.name}</strong>
@@ -128,6 +135,7 @@ export function WorksHome({ works }: { works: WorkSummary[] }) {
 										</Badge>
 									</span>
 								</Link>
+								<BookDesignLinks projectId={work.id} />
 							</li>
 						))}
 					</ul>

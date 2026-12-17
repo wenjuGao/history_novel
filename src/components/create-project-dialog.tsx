@@ -16,6 +16,8 @@ import { Label } from "@/components/ui/label";
 export type ProjectSummary = {
 	id: string;
 	name: string;
+	bookTitle: string | null;
+	coverId: number | null;
 	createdAt: string;
 	updatedAt: string;
 	version: number;

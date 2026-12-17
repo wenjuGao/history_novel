@@ -25,6 +25,7 @@
 		"test:auto": "node scripts/test-corpus-auto.mjs",
 		"test:chain": "node scripts/test-creation-chain.mjs",
 		"test:regen": "node scripts/test-regenerate.mjs",
+		"test:book-design": "node scripts/test-book-design.mjs",
 		"test:outline-groups": "node scripts/test-outline-groups.mjs",
 		"test:event-first": "node scripts/test-event-first.mjs",
 		"test:proposal-window": "node scripts/test-proposal-window.mjs",
