@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, LibraryBig, Menu, PanelLeftClose, PanelLeftOpen, ScrollText, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -18,13 +17,14 @@ const items: Array<{ href: string; label: string; icon: typeof BookOpen }> = [
 	{ href: "/ai-logs", label: "AI 调用日志", icon: ScrollText },
 ];
 
-/** 全局框架：作品内导航由作品路由布局自带。 */
+/**
+ * 全局框架：布局只由 CSS 断点决定——md（≥768px）固定展示侧栏，小屏使用抽屉。
+ * 不使用 JS 媒体查询，避免 SSR/水合后状态不一致导致的闪烁。
+ */
 export function AppFrame({ children }: { children: ReactNode }) {
 	const pathname = usePathname();
-	const wide = useMediaQuery("(min-width: 1280px)");
 	const [collapsed, setCollapsed] = useState(false);
 	const [menuOpen, setMenuOpen] = useState(false);
-	const iconOnly = collapsed || !wide;
 
 	function navigation(compact: boolean, mobile = false) {
 		return (
@@ -88,7 +88,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
 					<TooltipContent side="right" hidden={!compact}>设置</TooltipContent>
 				</Tooltip>
 				<div className={cn("flex shrink-0 items-center gap-1.5 border-t border-border pt-3", compact && "flex-col")}>
-					{wide && !mobile && (
+					{!mobile && (
 						<Button
 							variant="ghost"
 							size={compact ? "icon-lg" : "sm"}
@@ -110,9 +110,9 @@ export function AppFrame({ children }: { children: ReactNode }) {
 		<TooltipProvider>
 			<div className={cn(
 				"grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background text-foreground md:grid-cols-[var(--rail-w)_minmax(0,1fr)] md:grid-rows-1",
-				iconOnly ? "[--rail-w:4rem]" : "[--rail-w:13.75rem]",
+				collapsed ? "[--rail-w:4rem]" : "[--rail-w:13.75rem]",
 			)}>
-				<header className="flex items-center gap-2 border-b border-border bg-sidebar px-3 pt-[env(safe-area-inset-top)] md:hidden">
+				<header className="sticky top-0 z-30 flex items-center gap-2 border-b border-border bg-sidebar px-3 pt-[env(safe-area-inset-top)] md:hidden">
 					<Sheet open={menuOpen} onOpenChange={setMenuOpen}>
 						<SheetTrigger asChild>
 							<Button type="button" size="icon-lg" variant="ghost" aria-label="打开菜单" className="my-1.5">
@@ -126,7 +126,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
 					</Sheet>
 					<span className="font-serif text-base">史稿</span>
 				</header>
-				<div className="hidden min-h-0 md:block">{navigation(iconOnly)}</div>
+				<div className="hidden min-h-0 md:block">{navigation(collapsed)}</div>
 				<main className="min-h-0 min-w-0 overflow-hidden">{children}</main>
 			</div>
 

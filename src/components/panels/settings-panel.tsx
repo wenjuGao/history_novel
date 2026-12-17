@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, KeyRound, RefreshCw } from "lucide-react";
+import { AlertTriangle, KeyRound, RefreshCw, ShieldCheck } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,18 @@ type ModelsResponse = {
 	error?: string;
 };
 
+type PublishConfigResponse = {
+	configured?: boolean;
+	endpoint?: string;
+	threshold?: number;
+	error?: string;
+};
+
+const contentSecurityEndpoints = [
+	["green-cip.cn-shanghai.aliyuncs.com", "上海"],
+	["green-cip.cn-beijing.aliyuncs.com", "北京"],
+] as const;
+
 export function SettingsPanel() {
 	const router = useRouter();
 	const [data, setData] = useState<ModelsResponse | null>(null);
@@ -41,6 +53,25 @@ export function SettingsPanel() {
 	const [apiKey, setApiKey] = useState("");
 	const [writingModel, setWritingModel] = useState("");
 	const [fastModel, setFastModel] = useState("");
+	const [publishConfig, setPublishConfig] = useState<PublishConfigResponse | null>(null);
+	const [publishFailed, setPublishFailed] = useState("");
+	const [publishSaving, setPublishSaving] = useState(false);
+	const [publishSaved, setPublishSaved] = useState(false);
+	const [endpoint, setEndpoint] = useState<string>(contentSecurityEndpoints[0][0]);
+	const [threshold, setThreshold] = useState("60");
+
+	async function loadPublish() {
+		try {
+			const response = await fetch("/api/publish-config", { cache: "no-store" });
+			const result = (await response.json()) as PublishConfigResponse;
+			if (!response.ok) throw new Error(result.error ?? "无法读取发布自检配置。");
+			setPublishConfig(result);
+			setEndpoint(result.endpoint ?? contentSecurityEndpoints[0][0]);
+			setThreshold(String(result.threshold ?? 60));
+		} catch (cause) {
+			setPublishFailed(cause instanceof Error ? cause.message : "无法读取发布自检配置。");
+		}
+	}
 
 	async function load() {
 		setLoading(true);
@@ -64,6 +95,7 @@ export function SettingsPanel() {
 
 	useEffect(() => {
 		void load();
+		void loadPublish();
 	}, []);
 
 	async function save(event: React.FormEvent<HTMLFormElement>) {
@@ -87,6 +119,30 @@ export function SettingsPanel() {
 			setFailed(cause instanceof Error ? cause.message : "无法保存模型配置。");
 		} finally {
 			setSaving(false);
+		}
+	}
+
+	async function savePublishConfig(event: React.FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		setPublishSaving(true);
+		setPublishFailed("");
+		setPublishSaved(false);
+		try {
+			const response = await fetch("/api/publish-config", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ endpoint, threshold: Number(threshold) }),
+			});
+			const result = (await response.json()) as PublishConfigResponse;
+			if (!response.ok) throw new Error(result.error ?? "无法保存发布自检配置。");
+			setPublishConfig(result);
+			setEndpoint(result.endpoint ?? contentSecurityEndpoints[0][0]);
+			setThreshold(String(result.threshold ?? 60));
+			setPublishSaved(true);
+		} catch (cause) {
+			setPublishFailed(cause instanceof Error ? cause.message : "无法保存发布自检配置。");
+		} finally {
+			setPublishSaving(false);
 		}
 	}
 
@@ -191,6 +247,73 @@ export function SettingsPanel() {
 						价格为文档查询日快照，实际单价、促销与套餐 Credits 以百炼控制台为准。
 						{data.billingMode === "token-plan" && "套餐模式下不折算人民币费用。"}
 					</p>
+
+					<Separator />
+
+					<form onSubmit={savePublishConfig} className="flex flex-col gap-4">
+						<div className="flex items-start justify-between gap-3">
+							<div>
+								<h3 className="flex items-center gap-1.5 font-serif text-[15px] text-foreground">
+									<ShieldCheck size={15} /> 发布自检 · 阿里云内容安全
+								</h3>
+								<p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+									投稿发布前按章节调用 AI 生成文本鉴别（TextModerationPlus · text_aigc_detector）；疑似度达到阈值即判为未通过。AccessKey 只从环境变量读取，本页仅保存接入点与阈值。
+								</p>
+							</div>
+							<Badge variant={publishConfig?.configured ? "success" : "outline"}>
+								{publishConfig?.configured ? "已配置" : "未配置"}
+							</Badge>
+						</div>
+						{publishFailed && (
+							<Alert variant="destructive">
+								<AlertTriangle />
+								<AlertDescription>{publishFailed}</AlertDescription>
+							</Alert>
+						)}
+						<div className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 px-3 py-2.5">
+							<p className="text-[11px] leading-relaxed text-muted-foreground">
+								在本机 <code className="font-mono text-foreground">.env.local</code> 中配置以下变量后重启服务生效；密钥不会写入页面、作品数据或本页配置文件。
+							</p>
+							<code className="break-all font-mono text-[11px] text-foreground">
+								CONTENT_SECURITY_ACCESS_KEY_ID · CONTENT_SECURITY_ACCESS_KEY_SECRET
+							</code>
+						</div>
+						<div className="grid gap-4 sm:grid-cols-2">
+							<div className="flex flex-col gap-2">
+								<Label htmlFor="content-security-endpoint">接入点</Label>
+								<select
+									id="content-security-endpoint"
+									value={endpoint}
+									onChange={(event) => setEndpoint(event.target.value)}
+									className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+								>
+									{contentSecurityEndpoints.map(([value, label]) => (
+										<option key={value} value={value}>{label} · {value}</option>
+									))}
+								</select>
+							</div>
+							<div className="flex flex-col gap-2">
+								<Label htmlFor="content-security-threshold">未通过阈值（疑似度 %）</Label>
+								<Input
+									id="content-security-threshold"
+									type="number"
+									min={1}
+									max={100}
+									value={threshold}
+									onChange={(event) => setThreshold(event.target.value)}
+								/>
+							</div>
+						</div>
+						<div className="flex items-center gap-3">
+							<Button type="submit" size="sm" disabled={publishSaving}>
+								{publishSaving ? "保存中…" : "保存发布自检配置"}
+							</Button>
+							{publishSaved && <span role="status" className="text-xs text-success">配置已保存</span>}
+						</div>
+						<p className="text-[11px] leading-relaxed text-muted-foreground">
+						未在环境变量中提供 AccessKey 时，发布视图仍可复制与导出，但不能运行自检或标记发布。
+						</p>
+					</form>
 				</section>
 			) : null}
 		</div>
