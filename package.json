@@ -29,6 +29,8 @@
 		"test:outline-groups": "node scripts/test-outline-groups.mjs",
 		"test:event-first": "node scripts/test-event-first.mjs",
 		"test:proposal-window": "node scripts/test-proposal-window.mjs",
+		"test:speech": "node scripts/test-speech-endpoint.mjs",
+		"test:audio": "node scripts/test-chapter-audio.mjs",
 		"test:era-segments": "node scripts/test-era-segments.mjs"
 	},
 	"dependencies": {

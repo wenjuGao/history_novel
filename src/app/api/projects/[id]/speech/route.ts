@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { db } from "@/lib/db"
 import { logAiCall } from "@/lib/ai-call-log.mjs"
-import { getBailianConfiguration } from "@/lib/bailian"
+import { getSpeechConfiguration } from "@/lib/bailian"
+import { speechParameters, playableAudioUrl } from "@/lib/speech-endpoint.mjs"
 import { isSameOriginLoopback } from "@/lib/security"
 
 function failure(error: string, status: number) {
@@ -17,26 +18,23 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 	if (typeof body.text !== "string" || !body.text.trim() || Array.from(body.text).length > 500)
 		return failure("每段需包含 1 至 500 个字符。", 400)
 	try {
-		const key = process.env.DASHSCOPE_TTS_API_KEY?.trim()
-		const config = key ? null : getBailianConfiguration()
-		const apiKey = key || (config?.billingMode === "pay-as-you-go" ? config.apiKey : null)
-		if (!apiKey) return failure("请配置按量计费的百炼密钥或 DASHSCOPE_TTS_API_KEY，也可切换到系统语音。", 400)
-		const endpoint = new URL("/api/v1/services/aigc/multimodal-generation/generation", config?.baseURL || "https://dashscope.aliyuncs.com")
-		const params = { model: "qwen3-tts-flash", input: { text: body.text, voice: "Cherry", language_type: "Chinese" } }
-		const { url, complete } = await logAiCall(db, { purpose: "正文语音合成", projectId: id, apiKey }, params, async (input) => {
-			const response = await fetch(endpoint, {
+		const speech = getSpeechConfiguration()
+		if (!speech) return failure("请配置百炼密钥或 DASHSCOPE_TTS_API_KEY，也可切换到系统语音。", 400)
+		const params = speechParameters(speech.billingMode, body.text)
+		const { url, complete } = await logAiCall(db, { purpose: "正文语音合成", projectId: id, apiKey: speech.apiKey }, params, async (input) => {
+			const response = await fetch(speech.url, {
 				method: "POST",
-				headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
+				headers: { Authorization: "Bearer " + speech.apiKey, "Content-Type": "application/json" },
 				signal: AbortSignal.any([request.signal, AbortSignal.timeout(45000)]),
 				redirect: "error",
 				body: JSON.stringify(input),
 			})
 			if (!response.ok) throw Object.assign(new Error("千问朗读失败"), { status: response.status })
 			const data = await response.json()
-			const url = data.output?.audio?.url
-			return { url, requestId: data.request_id, complete: typeof url === "string" && URL.canParse(url) && new URL(url).protocol === "https:" }
+			const url = playableAudioUrl(data.output?.audio?.url)
+			return { url, requestId: data.request_id, complete: Boolean(url) }
 		})
-		if (!complete) return failure("未收到可播放的音频。", 502)
+		if (!complete || !url) return failure("未收到可播放的音频。", 502)
 		return NextResponse.json({ url }, { headers: { "Cache-Control": "no-store" } })
 	} catch (error) {
 		if (error instanceof Error && "status" in error) return failure("千问朗读失败，请检查密钥、语音模型权限和额度。", 502)

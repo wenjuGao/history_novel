@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { BAILIAN_BASE_URL, BAILIAN_MODELS, getBailianConfiguration, getBailianModels, saveBailianSettings } from "@/lib/bailian";
+import { BAILIAN_BASE_URL, BAILIAN_MODELS, getBailianConfiguration, getBailianModels, getSpeechConfiguration, saveBailianSettings } from "@/lib/bailian";
 import { isLoopbackRequest, isSameOriginLoopback } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -13,6 +13,7 @@ export function GET(request: NextRequest) {
   try {
     const configuration = getBailianConfiguration();
     const models = getBailianModels();
+    const speech = getSpeechConfiguration();
     return NextResponse.json(
       {
         provider: configuration?.billingMode === "token-plan" ? "阿里云百炼 Token Plan" : "阿里云百炼按量 API",
@@ -23,6 +24,7 @@ export function GET(request: NextRequest) {
         writingModel: models.writingModel,
         fastModel: models.fastModel,
         models: BAILIAN_MODELS,
+        speech: speech ? { billingMode: speech.billingMode, model: speech.model, voice: speech.voice } : null,
       },
       { headers: { "cache-control": "no-store" } },
     );

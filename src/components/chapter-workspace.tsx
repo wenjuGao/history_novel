@@ -1477,7 +1477,13 @@ function ReadingPane({
 			)}
 			{draft.status === "failed-or-unknown" && <DraftBackup key={chapter.id} chapterId={chapter.id} summary={draft} />}
 			{draft.status !== "generating" && draft.status !== "draft" && !revising && (
-				<ChapterNarration key={chapter.id} text={draft.content} />
+				<ChapterNarration
+					key={chapter.id}
+					text={draft.content}
+					chapterId={chapter.id}
+					chapterTitle={chapter.title}
+					chapterNumber={index + 1}
+				/>
 			)}
 			<StoryStateCard chapterId={chapter.id} chapterNumber={index + 1} />
 
@@ -1583,6 +1589,8 @@ function MetaPanel({ metaJson }: { metaJson: string }) {
 function DraftEditor({ chapterId, size }: { chapterId: string; size: ReadingSize }) {
 	const story = useStory();
 	const draft = story.data?.chapters.find((item) => item.chapterId === chapterId);
+	const chapter = story.plan?.chapters.find((item) => item.id === chapterId);
+	const chapterNumber = story.plan ? story.plan.chapters.findIndex((item) => item.id === chapterId) + 1 : 0;
 	const cacheKey = "novel-draft-"+story.data?.planHash+"-"+chapterId;
 	const [localEdit, setLocalEdit] = useState<{ base: string; value: string } | null>(() => {
 		try {
@@ -1602,7 +1610,12 @@ function DraftEditor({ chapterId, size }: { chapterId: string; size: ReadingSize
 	return (
 		<div className="flex flex-col gap-3">
 			<RegenerateBody key={draft.updatedAt + String(dirty)} draft={draft} dirty={dirty} />
-			<ChapterNarration text={value} />
+			<ChapterNarration
+				text={value}
+				chapterId={chapterId}
+				chapterTitle={chapter?.title ?? ""}
+				chapterNumber={chapterNumber}
+			/>
 			<ChapterSelectionEditor
 				draft={draft}
 				fontSize={READING_SIZES[size]}

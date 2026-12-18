@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs'
 import path from 'node:path'
 import { resolveBailianEndpoint, billingMode } from './bailian-endpoint.mjs'
+import { speechProvider } from './speech-endpoint.mjs'
 
 export const BAILIAN_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
 
@@ -117,6 +118,25 @@ export function getBailianConfiguration(): BailianConfiguration | null {
 		billingMode: billingMode(baseURL),
 		...getBailianModels()
 	}
+}
+
+export type SpeechConfiguration = {
+	apiKey: string
+	billingMode: string
+	model: string
+	voice: string
+	url: string
+}
+
+export function getSpeechConfiguration(): SpeechConfiguration | null {
+	const dedicatedKey = process.env.DASHSCOPE_TTS_API_KEY?.trim()
+	if (dedicatedKey) {
+		return { apiKey: dedicatedKey, billingMode: 'pay-as-you-go', ...speechProvider('pay-as-you-go') }
+	}
+	const configuration = getBailianConfiguration()
+	if (!configuration) return null
+	const mode = configuration.billingMode === 'token-plan' ? 'token-plan' : 'pay-as-you-go'
+	return { apiKey: configuration.apiKey, billingMode: mode, ...speechProvider(mode, configuration.baseURL) }
 }
 
 export function createBailianClient(configuration = getBailianConfiguration()) {

@@ -9,22 +9,51 @@ import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import Database from 'better-sqlite3'
+import { narrationSegments } from '../src/lib/narration-text.mjs'
 import { seedStoryPlan } from './lib/story-chain.mjs'
 
 const groupSize = 10
 const planned = 25
+const fixtureFrame = Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0x64]), Buffer.from('fixture-audio', 'utf8')])
+const fixtureMp3 = Buffer.concat([
+	Buffer.from('ID3', 'latin1'),
+	Buffer.from([4, 0, 0]),
+	Buffer.from([0, 0, 0, 4]),
+	Buffer.from('test', 'latin1'),
+	fixtureFrame,
+])
 
 if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 	const failFlag = process.env.OUTLINE_GROUPS_FAIL_FILE
 	const rewindFlag = process.env.OUTLINE_GROUPS_REWIND_FILE
 	const truncateFlag = process.env.OUTLINE_GROUPS_TRUNCATE_FILE
+	const audioFailFlag = process.env.OUTLINE_GROUPS_AUDIO_FAIL_FILE
 	const originalFetch = globalThis.fetch
 	globalThis.fetch = async (input, options) => {
 		const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
 		if (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return originalFetch(input, options)
+		if (url.hostname === 'example.test') {
+			assert.equal(url.pathname, '/speech.mp3')
+			assert.equal(options?.method ?? 'GET', 'GET')
+			return new Response(fixtureMp3, { headers: { 'content-type': 'audio/mpeg' } })
+		}
 		assert.equal(url.hostname, 'token-plan.cn-beijing.maas.aliyuncs.com', 'Fixture refuses external network')
 		assert.equal(new Headers(options?.headers).get('authorization'), 'Bearer fixture-only')
 		const body = JSON.parse(options.body)
+		if (url.pathname === '/api/v1/services/audio/tts/SpeechSynthesizer') {
+			assert.equal(body.model, 'qwen-audio-3.0-tts-plus')
+			assert.equal(body.input.voice, 'longanhuan_v3.6')
+			assert.equal(body.input.format, 'mp3')
+			// 整章音频续传测试：第二段命中故障开关，第一段已完成的音频必须保留并在恢复后复用。
+			if (audioFailFlag && existsSync(audioFailFlag) && body.input.text.includes('乙')) {
+				return new Response('{"error":{"message":"tts upstream exploded"}}', { status: 500 })
+			}
+			return Response.json({
+				request_id: 'fixture-speech',
+				output: { audio: { url: 'http://example.test/speech.mp3' } },
+				usage: { characters: [...body.input.text].length },
+			})
+		}
 		assert.notEqual(body.stream, true, '章纲调用是非流式 JSON')
 		assert.equal(body.response_format.type, 'json_object')
 		const payload = JSON.parse(body.messages[1].content)
@@ -143,6 +172,7 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 	const failFlag = path.join(directory, 'fail-upstream')
 	const rewindFlag = path.join(directory, 'rewind-mode')
 	const truncateFlag = path.join(directory, 'truncate-mode')
+	const audioFailFlag = path.join(directory, 'audio-fail-mode')
 	let server
 	let logs = ''
 	let read
@@ -163,6 +193,7 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 					OUTLINE_GROUPS_FAIL_FILE: failFlag,
 					OUTLINE_GROUPS_REWIND_FILE: rewindFlag,
 					OUTLINE_GROUPS_TRUNCATE_FILE: truncateFlag,
+					OUTLINE_GROUPS_AUDIO_FAIL_FILE: audioFailFlag,
 					DASHSCOPE_API_KEY: 'fixture-only',
 					BAILIAN_BASE_URL: 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
 					BAILIAN_MODEL_WRITING: 'qwen3.8-max',
@@ -214,6 +245,17 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		return readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
 	}
 
+	async function waitChapterAudio(route, timeout = 30000) {
+		const deadline = Date.now() + timeout
+		let snapshot
+		while (Date.now() < deadline) {
+			snapshot = await call(route)
+			if (snapshot.status === 'done' || snapshot.status === 'failed' || snapshot.status === 'stopped') return snapshot
+			await new Promise((resolve) => setTimeout(resolve, 100))
+		}
+		throw new Error(`整章语音等待超时：${JSON.stringify(snapshot)}`)
+	}
+
 	function planRow(database, projectId) {
 		return database.prepare('SELECT version, plan_json AS planJson FROM story_plans WHERE project_id = ?').get(projectId)
 	}
@@ -223,6 +265,7 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		rmSync(failFlag, { force: true })
 		rmSync(rewindFlag, { force: true })
 		rmSync(truncateFlag, { force: true })
+		rmSync(audioFailFlag, { force: true })
 		await start()
 		// 证据按计划章数配齐（每组只从 unusedEvidenceIds 取材），好让「正常路径」逐项可核对；超容量与取样截断另有专门断言。
 		const quick = (await call('/api/projects', {name:'快速创作'}, 201)).project.id
@@ -235,6 +278,102 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		assert.equal(quickPreview.prompt.user.authorBrief, '以兄妹双视角交替叙述')
 		assert.equal(quickPreview.prompt.user.writingSpecification, '')
 		await call(q+'/speech',{text:'未经同意不得外发'},403)
+		const speech = await call(q+'/speech',{text:'听一段正文',allowExternalTransfer:true})
+		assert.equal(speech.url,'https://example.test/speech.mp3')
+		const modelsInfo = await call('/api/models')
+		assert.deepEqual(modelsInfo.speech,{billingMode:'token-plan',model:'qwen-audio-3.0-tts-plus',voice:'longanhuan_v3.6'})
+
+		// 整章语音：按分段排队、逐段落盘、合并为完整 MP3，支持失败续传与同文幂等复用。
+		assert.equal((await call(q + '/chapter-audio?chapterId=audio-main')).status, 'none')
+		await call(q + '/chapter-audio', { action: 'generate', chapterId: 'audio-main', text: '甲。', allowExternalTransfer: false }, 403)
+		await call(q + '/chapter-audio/file?chapterId=audio-main', undefined, 404)
+		const mainText = `${'甲'.repeat(300)}。${'乙'.repeat(300)}。${'丙'.repeat(300)}。`
+		assert.equal(narrationSegments(mainText).length, 3)
+		const mainSubmitted = await call(
+			q + '/chapter-audio',
+			{ action: 'generate', chapterId: 'audio-main', chapterTitle: '起兵 第一章', chapterNumber: 3, text: mainText, allowExternalTransfer: true },
+			202,
+		)
+		assert.equal(mainSubmitted.status, 'queued')
+		assert.equal(mainSubmitted.totalSegments, 3)
+		assert.equal(mainSubmitted.doneSegments, 0)
+		assert.equal(mainSubmitted.hasAudio, false)
+		const mainAudio = await waitChapterAudio(q + '/chapter-audio?chapterId=audio-main')
+		assert.equal(mainAudio.status, 'done', JSON.stringify(mainAudio))
+		assert.equal(mainAudio.totalSegments, 3)
+		assert.equal(mainAudio.doneSegments, 3)
+		assert.equal(mainAudio.format, 'mp3')
+		assert.equal(mainAudio.hasAudio, true)
+		assert.equal(mainAudio.bytes, fixtureFrame.length * 3)
+		const expectedMerged = Buffer.concat([fixtureFrame, fixtureFrame, fixtureFrame])
+		const fileResponse = await fetch(`${base}${q}/chapter-audio/file?chapterId=audio-main`)
+		assert.equal(fileResponse.status, 200)
+		assert.equal(fileResponse.headers.get('content-type'), 'audio/mpeg')
+		assert.equal(fileResponse.headers.get('accept-ranges'), 'bytes')
+		assert.match(fileResponse.headers.get('content-disposition'), /^inline;/)
+		const mergedBytes = Buffer.from(await fileResponse.arrayBuffer())
+		assert.deepEqual(mergedBytes, expectedMerged, '整章音频应去除 ID3 头后按分段顺序拼接')
+		const rangeResponse = await fetch(`${base}${q}/chapter-audio/file?chapterId=audio-main`, { headers: { range: 'bytes=0-3' } })
+		assert.equal(rangeResponse.status, 206)
+		assert.equal(rangeResponse.headers.get('content-range'), `bytes 0-3/${mergedBytes.length}`)
+		assert.equal(rangeResponse.headers.get('content-length'), '4')
+		assert.deepEqual(Buffer.from(await rangeResponse.arrayBuffer()), mergedBytes.subarray(0, 4))
+		const downloadResponse = await fetch(`${base}${q}/chapter-audio/file?chapterId=audio-main&download=1`)
+		assert.equal(downloadResponse.status, 200)
+		const disposition = downloadResponse.headers.get('content-disposition')
+		assert.match(disposition, /^attachment;/)
+		assert.ok(disposition.includes(`filename*=UTF-8''${encodeURIComponent('第3章 起兵 第一章.mp3')}`), disposition)
+		await downloadResponse.arrayBuffer()
+		const audioLogsUrl = `/api/ai-logs?project=${quick}&purpose=${encodeURIComponent('整章语音合成')}`
+		const mainAudioLogs = await call(audioLogsUrl)
+		assert.equal(mainAudioLogs.total, 3, '三个分段各调用一次语音合成')
+		assert.deepEqual(mainAudioLogs.entries.map((item) => item.status), ['success', 'success', 'success'])
+		assert.ok(!JSON.stringify(mainAudioLogs).includes('fixture-only'))
+		const repeated = await call(q + '/chapter-audio', {
+			action: 'generate',
+			chapterId: 'audio-main',
+			chapterTitle: '起兵 第一章',
+			chapterNumber: 3,
+			text: mainText,
+			allowExternalTransfer: true,
+		})
+		assert.equal(repeated.status, 'done')
+		assert.equal(repeated.hasAudio, true)
+		assert.equal((await call(audioLogsUrl)).total, 3, '正文和语音未变时直接复用本地音频，不重复计费')
+
+		// 第二段上游失败后保留第一段；恢复后只补生成剩余两段并合并。
+		const resumeText = `${'丁'.repeat(300)}。${'乙'.repeat(300)}。${'戊'.repeat(300)}。`
+		writeFileSync(audioFailFlag, 'fail')
+		await call(
+			q + '/chapter-audio',
+			{ action: 'generate', chapterId: 'audio-resume', chapterTitle: '二次起兵', chapterNumber: 4, text: resumeText, allowExternalTransfer: true },
+			202,
+		)
+		const failedAudio = await waitChapterAudio(q + '/chapter-audio?chapterId=audio-resume')
+		assert.equal(failedAudio.status, 'failed', JSON.stringify(failedAudio))
+		assert.equal(failedAudio.doneSegments, 1)
+		assert.equal(failedAudio.hasAudio, false)
+		assert.match(failedAudio.error, /HTTP 500/)
+		await call(q + '/chapter-audio/file?chapterId=audio-resume', undefined, 404)
+		assert.equal((await call(audioLogsUrl)).total, 5, '失败前的成功分段和失败分段各留一条调用日志')
+		rmSync(audioFailFlag)
+		const resumedSubmitted = await call(
+			q + '/chapter-audio',
+			{ action: 'generate', chapterId: 'audio-resume', chapterTitle: '二次起兵', chapterNumber: 4, text: resumeText, allowExternalTransfer: true },
+			202,
+		)
+		assert.equal(resumedSubmitted.status, 'queued')
+		assert.equal(resumedSubmitted.doneSegments, 1, '续传时复用已落盘的分段')
+		const resumedAudio = await waitChapterAudio(q + '/chapter-audio?chapterId=audio-resume')
+		assert.equal(resumedAudio.status, 'done', JSON.stringify(resumedAudio))
+		assert.equal(resumedAudio.doneSegments, 3)
+		assert.equal(resumedAudio.hasAudio, true)
+		const resumedLogs = await call(audioLogsUrl)
+		assert.equal(resumedLogs.total, 7, '续传只补生成剩余两段')
+		assert.deepEqual(resumedLogs.entries.slice(0, 2).map((item) => item.status), ['success', 'success'])
+		const resumedDownload = await fetch(`${base}${q}/chapter-audio/file?chapterId=audio-resume`)
+		assert.equal(resumedDownload.status, 200)
+		assert.deepEqual(Buffer.from(await resumedDownload.arrayBuffer()), expectedMerged)
 		const options = await call(q+'/proposals')
 		assert.equal(options.suggestions.length,3)
 		await call(q+'/proposals',{action:'compose',inputHash:options.inputHash,revisions:'',proposal:options.suggestions[0]})
@@ -529,7 +668,7 @@ if (process.env.OUTLINE_GROUPS_FIXTURE === '1') {
 		assert.deepEqual(finalLogs.entries.slice(0, 4).map(item => item.status), ['incomplete', 'incomplete', 'incomplete', 'success'])
 
 		console.log(
-			`PASS: outline grouping — ${planned} 章折算 3 次调用、每次最多 ${groupSize} 章、跨组带已用/未用证据与已写年代、倒回重写被 accepted:false 拦下、截断按 5→3→1 降组、不按证据条数限制篇幅、上游失败与停笔成稿均零落库、保存后 ${planned} 章通过校验且 1001 章被拒；provider network replaced by fixture.`,
+			`PASS: outline grouping — ${planned} 章折算 3 次调用、每次最多 ${groupSize} 章、跨组带已用/未用证据与已写年代、倒回重写被 accepted:false 拦下、截断按 5→3→1 降组、不按证据条数限制篇幅、上游失败与停笔成稿均零落库、保存后 ${planned} 章通过校验且 1001 章被拒；整章语音分段排队、本地合并、Range/下载文件名、同文幂等复用与失败续传均通过；provider network replaced by fixture.`,
 		)
 	} catch (error) {
 		console.error(logs)

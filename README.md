@@ -86,6 +86,7 @@ npm run corpus:setup
 | --- | --- |
 | `node_modules/`、`.next/` | 分别由安装依赖和启动或构建生成 |
 | `data/local/workspace.sqlite*` | 工作台自动创建，保存作品、正文、索引和 AI 调用日志。换机时按[备份说明](docs/user-guide.md#7-本地数据与备份)迁移 |
+| `data/local/narration/` | 整章朗读的分段音频与合并结果，可按正文重新生成 |
 | `data/local/corpus/wikisource/` | 需要古籍检索时，从云盘恢复或自行采集 |
 | `.env.local`、`data/local/model-settings.json` | 使用 AI 时任选环境变量或页面设置。页面保存后自动生成设置文件 |
 | `data/local/tools/mobi-venv/` | 仅导入 MOBI 时需要，按下方 [MOBI 说明](#mobi-参考小说与全文试运行)在本机安装 |
@@ -126,7 +127,9 @@ BAILIAN_MODEL_FAST=qwen3.8-flash
 
 采用方向后，可调整各卷目标、章数和素材，按需添加有顺序的节点。点击「确认故事脉络并规划章节」一次保存全部调整。无需先选人物、事件或添加节点。
 
-正文默认使用浏览器系统语音。切换到千问语音后，需同意将本章分段发送至百炼，调用 [Qwen TTS](https://help.aliyun.com/zh/model-studio/qwen-tts-api) 的 `qwen3-tts-flash`，按量另计。可在 `.env.local` 设置 `DASHSCOPE_TTS_API_KEY` 并重启服务，未配置时使用现有按量计费密钥。Token Plan 密钥不自动用于语音。支持 0.75、1、1.25、1.5、2 倍速，系统语音从下一段应用新速度。停止朗读会取消后续分段，已发出的请求仍可能计费。
+正文默认使用浏览器系统语音。切换到千问语音后，需同意将本章正文分段发送至百炼。按量计费调用 [Qwen TTS](https://help.aliyun.com/zh/model-studio/qwen-tts-api) 的 `qwen3-tts-flash`（音色 `Cherry`），按量另计；Token Plan 模式调用 `qwen-audio-3.0-tts-plus`（音色 `longanhuan_v3.6`），消耗套餐额度。可在 `.env.local` 设置 `DASHSCOPE_TTS_API_KEY` 并重启服务，单独指定按量语音密钥，优先于写作配置。Token Plan 官方限制套餐额度仅用于交互式工具，由本服务代调语音存在被判定违规的风险。支持 0.75、1、1.25、1.5、2 倍速，系统语音从下一段应用新速度。停止朗读会取消后续分段，已发出的请求仍可能计费或消耗额度。
+
+同意外发后，还可在朗读区点击「生成整章音频并保存本地」。服务端按约 450 字在标点处将正文拆段并串行排队合成，每段音频立即下载到 `data/local/narration/<作品>/<章节>/segments/`，全部完成后在本机合并为一个完整文件（Token Plan 为 MP3，按量计费为 WAV），无需安装 ffmpeg。合并文件可在线播放，也可下载为 `第N章 标题.mp3` 或 `.wav`。正文与语音配置未变时再次生成会直接复用已有整章音频，不重复计费；停止、失败或部分正文修改后重新生成，会按分段文本哈希复用未变的分段并只补生成其余部分。修改正文后界面会提示旧音频对应旧正文，可按当前正文重新生成。
 
 ## MOBI 参考小说与全文试运行
 

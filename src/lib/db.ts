@@ -45,11 +45,9 @@ function ensureSchema(database: Database.Database) {
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/017-volume-plan.sql'), 'utf8'))
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/018-style.sql'), 'utf8'))
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/019-ai-call-logs.sql'), 'utf8'))
-<<<<<<< HEAD
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/020-book-design.sql'), 'utf8'))
-=======
 	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/020-chapter-publications.sql'), 'utf8'))
->>>>>>> e1ca9f011f183abc10a13d8a7a50c43db5d5c301
+	database.exec(readFileSync(path.join(process.cwd(), 'src/lib/migrations/021-chapter-audio.sql'), 'utf8'))
 	applyAddedColumns(database)
 	applyEvidenceReviewMigration(database)
 	applyApprovalLimitsMigration(database)
