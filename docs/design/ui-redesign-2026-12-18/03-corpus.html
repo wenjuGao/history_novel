@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>设计稿 · 史料展示（紧凑）</title>
+		<link rel="stylesheet" href="styles.css" />
+		<script src="ui.js"></script>
+	</head>
+	<body>
+		<div class="review">
+			<div><span class="dot"></span>设计稿 03 / 史料展示页 · 紧凑布局</div>
+			<div class="review-links">
+				<a href="index.html">设计稿索引</a>
+				<a href="?view=shelf">书架</a>
+				<a href="?view=directory">卷目录</a>
+				<a href="?view=reading&amp;mode=original">正文</a>
+				<a href="?view=reading&amp;mode=both">双栏</a>
+				<a href="06-corpus-read.html">正文阅读独立稿 06</a>
+			</div>
+		</div>
+
+		<div class="app">
+			<aside class="sidebar">
+				<div class="brand-row">
+					<a class="brand" href="#">
+						<span class="seal">史</span>
+						<span class="brand-name">史稿</span>
+					</a>
+					<button class="side-switch" title="切换导航模式" aria-label="切换导航模式">
+						<svg class="ic"><use href="#i-panel-left-close" /></svg>
+					</button>
+				</div>
+				<nav class="nav-list" aria-label="主导航">
+					<a class="nav-item" href="#"><svg class="ic"><use href="#i-book" /></svg><span>我的作品</span></a>
+					<a class="nav-item active" href="#"><svg class="ic"><use href="#i-library" /></svg><span>史料</span></a>
+					<a class="nav-item" href="#"><svg class="ic"><use href="#i-scroll" /></svg><span>AI 调用日志</span></a>
+				</nav>
+				<a class="nav-item" href="#"><svg class="ic"><use href="#i-settings" /></svg><span>设置</span></a>
+				<div class="sidebar-foot">
+					<button class="icon-btn" title="切换浅色/深色" aria-label="切换浅色/深色">
+						<svg class="ic"><use href="#i-sun" /></svg>
+					</button>
+				</div>
+			</aside>
+
+			<main class="main">
+				<div class="corpus-page">
+					<!-- ① 书架 -->
+					<section id="view-shelf">
+						<header class="shelf-head">
+							<h1>史料书架</h1>
+							<p>27 部古籍 · 4,122 卷 · 原文只读本机</p>
+						</header>
+						<ul class="shelf-grid" id="shelf-grid" style="list-style: none; padding: 0; margin: 0"></ul>
+					</section>
+
+					<!-- ② 卷目录 -->
+					<section id="view-directory" hidden>
+						<div class="corpus-toolbar">
+							<button class="back" data-go="shelf" aria-label="返回书目" title="返回书目">
+								<svg class="ic"><use href="#i-arrow-left" /></svg>
+							</button>
+							<div class="corpus-bar-title">
+								<strong>史记</strong>
+								<small>二十四史 · 130 卷</small>
+							</div>
+							<div class="grow"></div>
+							<div class="seg primary" role="tablist" aria-label="史料视图">
+								<button type="button" aria-pressed="true" data-go="directory"><svg class="ic ic-sm"><use href="#i-list" /></svg>目录</button>
+								<button type="button" aria-pressed="false" data-go="reading"><svg class="ic ic-sm"><use href="#i-book" /></svg>正文</button>
+							</div>
+						</div>
+						<div class="volume-index" id="volume-index"></div>
+					</section>
+
+					<!-- ③ 正文阅读 -->
+					<section id="view-reading" hidden>
+						<div class="corpus-toolbar">
+							<button class="back" data-go="directory" aria-label="返回卷目录" title="返回卷目录">
+								<svg class="ic"><use href="#i-arrow-left" /></svg>
+							</button>
+							<div class="corpus-bar-title">
+								<strong>史记</strong>
+								<small>二十四史 · 130 卷</small>
+							</div>
+							<div class="grow"></div>
+							<div class="seg primary" role="tablist" aria-label="史料视图">
+								<button type="button" aria-pressed="false" data-go="directory"><svg class="ic ic-sm"><use href="#i-list" /></svg>目录</button>
+								<button type="button" aria-pressed="true" data-go="reading"><svg class="ic ic-sm"><use href="#i-book" /></svg>正文</button>
+							</div>
+							<div class="tool-group">
+								<button class="icon-btn" title="卷目录" aria-label="卷目录">
+									<svg class="ic"><use href="#i-list" /></svg>
+								</button>
+								<div class="seg" role="group" aria-label="阅读方式">
+									<button type="button" data-read-mode="original" aria-pressed="true" title="仅看原文"><svg class="ic ic-sm"><use href="#i-book" /></svg>原文</button>
+									<button type="button" data-read-mode="translation" aria-pressed="false" title="仅看译文"><svg class="ic ic-sm"><use href="#i-languages" /></svg>译文</button>
+									<button type="button" data-read-mode="both" aria-pressed="false" title="原文与译文并排"><svg class="ic ic-sm"><use href="#i-columns" /></svg>对照</button>
+								</div>
+							</div>
+						</div>
+
+						<div class="reader-shell">
+							<div class="reader-meta">
+								<h2 id="current-volume">卷1</h2>
+								<p>
+									维基文库贡献者 · 版本 235671 ·
+									<a href="#">CC BY-SA 4.0</a>
+								</p>
+							</div>
+							<div class="reader-panes" id="reader-panes">
+								<div class="pane split-pane" id="pane-original">
+									<div class="pane-label" id="label-original">正文</div>
+									<div class="prose">
+										<p>黃帝者，少典之子，姓公孫，名曰軒轅。生而神靈，弱而能言，幼而徇齊，長而敦敏，成而聰明。</p>
+										<p>軒轅之時，神農氏世衰。諸侯相侵伐，暴虐百姓，而神農氏弗能征。於是軒轅乃習用干戈，以征不享，諸侯咸來賓從。而蚩尤最爲暴，莫能伐。炎帝欲侵陵諸侯，諸侯咸歸軒轅。軒轅乃修德振兵，治五氣，蓺五種，撫萬民，度四方，教熊羆貔貅貙虎，以與炎帝戰於阪泉之野。三戰，然後得其志。蚩尤作亂，不用帝命。於是黃帝乃徵師諸侯，與蚩尤戰於涿鹿之野，遂禽殺蚩尤。而諸侯咸尊軒轅爲天子，代神農氏，是爲黃帝。天下有不順者，黃帝從而征之，平者去之，披山通道，未嘗寧居。</p>
+										<p>東至于海，登丸山，及岱宗。西至于空桐，登雞頭。南至于江，登熊、湘。北逐葷粥，合符釜山，而邑于涿鹿之阿。</p>
+										<p>遷徙往來無常處，以師兵爲營衛。官名皆以雲命，爲雲師。置左右大監，監于萬國。萬國和，而鬼神山川封禪與爲多焉。獲寶鼎，迎日推筴。舉風后、力牧、常先、大鴻以治民。順天地之紀，幽明之占，死生之說，存亡之難。時播百穀草木，淳化鳥獸蟲蛾，旁羅日月星辰水波土石金玉，勞勤心力耳目，節用水火材物。有土德之瑞，故號黃帝。</p>
+									</div>
+								</div>
+								<div class="split-grip" id="split-grip" aria-hidden="true">
+									<svg class="ic"><use href="#i-grip" /></svg>
+								</div>
+								<div class="pane" id="pane-translation">
+									<div class="pane-label">白话译文</div>
+									<div class="prose">
+										<p class="year-label">卷一 · 五帝本纪</p>
+										<p>黄帝是少典的儿子，姓公孙，名轩辕。他生来神异，出生不久就会说话，幼年聪明伶俐，长大后诚实勤勉，见闻广博，能明察事理。</p>
+										<p>轩辕的时候，神农氏后代已经衰落。诸侯互相攻伐，残害百姓，神农氏却不能征讨。于是轩辕练习干戈，用来征讨不服从的诸侯，诸侯都来归附。蚩尤最为残暴，没有人能讨伐他。炎帝想侵犯诸侯，诸侯都归附轩辕。轩辕便修明德政，整顿军队，研究四时节气，种植五谷，安抚万民，丈量四方土地，训练熊、罴、貔、貅、貙、虎等猛兽，与炎帝在阪泉郊野交战。经过三次战斗，终于实现志愿。</p>
+										<p>往东到大海，登上丸山和泰山；往西到空桐，登上鸡头山；往南到长江，登上熊山、湘山；往北驱逐荤粥，在釜山会合诸侯符契，在涿鹿山脚下建起都邑。</p>
+									</div>
+								</div>
+							</div>
+							<div class="reader-foot">
+								<span>原文来自维基文库，遵循 CC BY-SA 4.0 署名与相同方式共享</span>
+								<span class="mono" id="volume-progress">卷1 / 130</span>
+							</div>
+						</div>
+					</section>
+				</div>
+			</main>
+		</div>
+
+		<script>
+			(function () {
+				var params = new URLSearchParams(location.search);
+				var books = [
+					{ name: '史记', cat: '二十四史', vols: 130 },
+					{ name: '宋史', cat: '二十四史', vols: 496 },
+					{ name: '明史', cat: '二十四史', vols: 332 },
+					{ name: '资治通鉴', cat: '补充必含', vols: 294 },
+					{ name: '新唐书', cat: '二十四史', vols: 245 },
+					{ name: '旧唐书', cat: '二十四史', vols: 213 },
+					{ name: '元史', cat: '二十四史', vols: 210 },
+					{ name: '旧五代史', cat: '二十四史', vols: 150 },
+					{ name: '金史', cat: '二十四史', vols: 135 },
+					{ name: '后汉书', cat: '二十四史', vols: 130 },
+					{ name: '晋书', cat: '二十四史', vols: 130 },
+					{ name: '汉书', cat: '二十四史', vols: 107 }
+				];
+				var shelf = document.getElementById('shelf-grid');
+				shelf.innerHTML = books
+					.map(function (b, i) {
+						return (
+							'<li><button type="button" class="book-card" data-book="' +
+							b.name +
+							'">' +
+							'<span class="book-cover spine-' + ((i % 5) + 1) + '">' +
+							'<span class="book-cat">' + b.cat + '</span>' +
+							'<span class="book-title">' + b.name + '</span>' +
+							'</span>' +
+							'<span class="book-meta"><span>' + b.cat + '</span><span class="count">' + b.vols + ' 卷</span></span>' +
+							'</button></li>'
+						);
+					})
+					.join('');
+
+				var volTotal = 130;
+				var volumeIndex = document.getElementById('volume-index');
+				var rows = [];
+				for (var i = 1; i <= volTotal; i++) {
+					var name = '卷' + i;
+					var num = String(i).padStart(3, '0');
+					rows.push(
+						'<button type="button" class="volume-row' + (i === 1 ? ' active' : '') + '" data-volume="' + name + '">' +
+							'<span class="num">' + num + '</span>' +
+							'<span class="name">' + name + '</span>' +
+							'</button>'
+					);
+				}
+				volumeIndex.innerHTML = rows.join('');
+
+				var views = { shelf: 'view-shelf', directory: 'view-directory', reading: 'view-reading' };
+				var mode = params.get('mode') || 'original';
+
+				function setView(view) {
+					Object.keys(views).forEach(function (key) {
+						document.getElementById(views[key]).hidden = key !== view;
+					});
+					document.querySelectorAll('.corpus-toolbar .seg [data-go]').forEach(function (b) {
+						b.setAttribute('aria-pressed', String(b.dataset.go === view));
+					});
+					document.querySelector('.main').scrollTo({ top: 0 });
+				}
+
+				function setReadMode(next) {
+					mode = next || 'original';
+					var original = document.getElementById('pane-original');
+					var translation = document.getElementById('pane-translation');
+					var grip = document.getElementById('split-grip');
+					var panes = document.getElementById('reader-panes');
+					var both = mode === 'both';
+					original.hidden = mode === 'translation';
+					translation.hidden = mode === 'original';
+					grip.hidden = !both;
+					panes.classList.toggle('split', both);
+					original.classList.toggle('split-pane', both);
+					document.getElementById('label-original').style.display = both ? '' : 'none';
+					document.querySelectorAll('[data-read-mode]').forEach(function (b) {
+						b.setAttribute('aria-pressed', String(b.dataset.readMode === mode));
+					});
+				}
+
+				document.querySelectorAll('[data-go]').forEach(function (b) {
+					b.addEventListener('click', function () {
+						setView(b.dataset.go);
+					});
+				});
+				shelf.addEventListener('click', function (e) {
+					if (e.target.closest('.book-card')) setView('directory');
+				});
+				volumeIndex.addEventListener('click', function (e) {
+					var row = e.target.closest('.volume-row');
+					if (!row) return;
+					volumeIndex.querySelectorAll('.volume-row').forEach(function (r) {
+						r.classList.toggle('active', r === row);
+					});
+					var name = row.dataset.volume;
+					document.getElementById('current-volume').textContent = name;
+					var num = parseInt(name.replace('卷', ''), 10);
+					document.getElementById('volume-progress').textContent = name + ' / ' + volTotal;
+					setView('reading');
+					setReadMode(mode);
+				});
+				document.querySelectorAll('[data-read-mode]').forEach(function (b) {
+					b.addEventListener('click', function () {
+						setReadMode(b.dataset.readMode);
+					});
+				});
+
+				setView(params.get('view') === 'directory' ? 'directory' : params.get('view') === 'reading' ? 'reading' : 'shelf');
+				setReadMode(mode);
+			})();
+		</script>
+	</body>
+</html>

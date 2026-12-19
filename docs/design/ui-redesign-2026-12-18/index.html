@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>史稿 · UI 调整设计稿（2026-12-18）</title>
+		<link rel="stylesheet" href="styles.css" />
+	</head>
+	<body>
+		<div class="index-page">
+			<header class="index-hero">
+				<div>
+					<span class="index-kicker">史稿 · UI 改版设计稿 · 2026-12-18</span>
+					<h1>更紧凑、更像书的工作台</h1>
+					<p>
+						本次调整覆盖六块：我的作品（封面与入口重构）、PC 导航模式手动切换、史料展示页紧凑布局、作品 setup 全流程、全局设置页的页签 / 上传组件重设计，以及新增的史料正文阅读（原文 / 译文 / 对照）与作品正文创作（生成 / 阅读 / 批量队列）两页独立稿。
+						以下均为可交互的高保真原型，沿用现有设计令牌（纸张底色、宋体标题、墨绿主色与铜色点缀），确认后再实施到 <code>src/</code>。
+					</p>
+				</div>
+			</header>
+
+			<div class="index-principles">
+				<div class="principle">
+					<strong>一 · 纸墨书卷</strong>
+					<p>不引入新色系与阴影风格；封面成为「我的作品」的视觉主角，落款、书脊与纸面质感沿用现有令牌。</p>
+				</div>
+				<div class="principle">
+					<strong>二 · 紧凑但不拥挤</strong>
+					<p>史料页书架 → 卷目录 → 正文三段共用紧凑顶栏；卷目录 4 列 34px 行高，正文工具单行收纳，取消层层嵌套的外框。</p>
+				</div>
+				<div class="principle">
+					<strong>三 · 一套控件语言</strong>
+					<p>PC 导航一处切换并自动记住；作品步骤页签、设置页页签统一为下划线页签；上传统一为「类型切换 + 拖拽区 + 文件 chip + 导入」。</p>
+				</div>
+			</div>
+
+			<div class="index-grid">
+				<article class="index-card">
+					<a class="shot" href="01-works.html">
+						<img src="screenshots/works-grid.png" alt="我的作品卡片视图" />
+					</a>
+					<div class="index-body">
+						<h2>01 · 我的作品</h2>
+						<p>放大封面、重构卡片与列表，并把「修改书名 / 封面设计」收进作品自身。</p>
+						<ul>
+							<li>封面：32×48 缩略图 → 卡片内 138px 展示，列表 44px；无封面时用书名排版封面兜底</li>
+							<li>卡片：状态徽标 + 书名 + 更新时间 + 两行摘要 + 底部操作条（修改书名 / 封面设计 / 进入创作）</li>
+							<li>列表：紧凑单行，右侧保留修改书名 / 封面设计按钮与进入箭头</li>
+							<li>不再把「修改书名 / 封面设计」悬浮在卡片外，避免错位与重复视觉</li>
+						</ul>
+						<div class="index-links">
+							<a href="01-works.html?view=grid">卡片视图 →</a>
+							<a href="01-works.html?view=list">列表视图 →</a>
+							<a href="screenshots/works-list.png">列表截图 →</a>
+						</div>
+					</div>
+				</article>
+
+				<article class="index-card">
+					<a class="shot" href="02-nav.html">
+						<img src="screenshots/nav-popover.png" alt="PC 导航模式切换浮层" />
+					</a>
+					<div class="index-body">
+						<h2>02 · PC 导航模式手动切换</h2>
+						<p>电脑端在「侧栏展开 / 图标栏 / 顶部导航」三种模式间手动切换，选择即时生效并记住到本机。</p>
+						<ul>
+							<li>侧栏展开：232px 完整文字菜单（默认，与现状一致）</li>
+							<li>图标栏：64px 仅图标，悬停提示，为正文让出宽度</li>
+							<li>顶部导航：横向菜单，释放左右空间</li>
+							<li>切换按钮：侧栏右上角 / 顶栏右侧，浮层含缩略示意图；写入 localStorage <code>app-nav-mode</code>；窄屏仍用抽屉菜单</li>
+						</ul>
+						<div class="index-links">
+							<a href="02-nav.html?mode=sidebar">侧栏展开 →</a>
+							<a href="02-nav.html?mode=rail">图标栏 →</a>
+							<a href="02-nav.html?mode=top">顶部导航 →</a>
+							<a href="02-nav.html?mode=sidebar&amp;popover=1">切换浮层 →</a>
+						</div>
+					</div>
+				</article>
+
+				<article class="index-card">
+					<a class="shot" href="03-corpus.html?view=reading&amp;mode=both">
+						<img src="screenshots/corpus-split.png" alt="史料正文双栏对照" />
+					</a>
+					<div class="index-body">
+						<h2>03 · 史料展示（紧凑布局）</h2>
+						<p>书架、卷目录、正文阅读三段都换成同一套紧凑顶栏，减少留白与重复外框。</p>
+						<ul>
+							<li>书架：6 列书封网格，保留书脊色条与分类 / 卷数</li>
+							<li>卷目录：4 列紧凑行（行高 34px），同屏可扫百余卷</li>
+							<li>正文：顶栏单行放返回 / 书名 / 目录·正文 / 卷目录 / 原文·译文·对照；阅读区直接铺开</li>
+							<li>对照模式左右并排（原文 + 白话译文），中间保留拖拽把手</li>
+						</ul>
+						<div class="index-links">
+							<a href="03-corpus.html?view=shelf">书架 →</a>
+							<a href="03-corpus.html?view=directory">卷目录 →</a>
+							<a href="03-corpus.html?view=reading&amp;mode=original">正文 →</a>
+							<a href="03-corpus.html?view=reading&amp;mode=both">双栏对照 →</a>
+						</div>
+					</div>
+				</article>
+
+				<article class="index-card">
+					<a class="shot" href="04-setup.html?page=proposals">
+						<img src="screenshots/setup-proposals.png" alt="作品 setup 故事构思页" />
+					</a>
+					<div class="index-body">
+						<h2>04 · 作品 setup 全流程</h2>
+						<p>作品头部 + 步骤页签 + 资料入口统一在一行；创作设想、故事构思、参考资料三页按分区卡片组织。</p>
+						<ul>
+							<li>作品头：封面小缩略 + 书名 + 版本时间，右侧修改书名 / 封面设计 / 标记完结 / 返回作品</li>
+							<li>页签：01 创作设想 → 05 投稿发布，下划线激活；右侧「资料」入口（人物库 / 历史事件 / 参考资料 / 人物设定）</li>
+							<li>创作设想：方式、想法、历史范围（年代条 + 折叠面板）、篇幅分卡呈现</li>
+							<li>上传组件重设计：拖拽区 + 格式 chip（TXT / Markdown / MOBI）+ 文件 chip + 导入；风格编辑器改为紧凑 dropzone + 双提示框</li>
+						</ul>
+						<div class="index-links">
+							<a href="04-setup.html?page=scope">01 创作设想 →</a>
+							<a href="04-setup.html?page=proposals">02 故事构思 →</a>
+							<a href="04-setup.html?page=references">参考资料 →</a>
+							<a href="screenshots/setup-scope.png">设想截图 →</a>
+							<a href="screenshots/setup-references.png">参考资料截图 →</a>
+						</div>
+					</div>
+				</article>
+
+				<article class="index-card">
+					<a class="shot" href="05-settings.html">
+						<img src="screenshots/settings-models.png" alt="全局设置页 模型与密钥" />
+					</a>
+					<div class="index-body">
+						<h2>05 · 全局设置页 /models</h2>
+						<p>把原来的一长页拆成「模型与密钥 / 发布自检」两个下划线页签，配置项按卡片分组。</p>
+						<ul>
+							<li>模型与密钥：连接状态（计费模式 / 地域 / 状态 + 端点复制）→ 模型配置（API Key、正文 / 提取模型）→ 模型目录表</li>
+							<li>发布自检：盾牌标题 + 已配置徽标、环境变量提示 callout 与等宽变量名条（仅复制变量名）</li>
+							<li>接入点与未通过阈值收进两列表单，并补充当前检查状态摘要</li>
+							<li>保留「重新检查」与已保存提示等既有交互反馈</li>
+						</ul>
+						<div class="index-links">
+							<a href="05-settings.html?tab=models">模型与密钥 →</a>
+							<a href="05-settings.html?tab=publish">发布自检 →</a>
+							<a href="screenshots/settings-publish.png">发布自检截图 →</a>
+						</div>
+					</div>
+				</article>
+
+				<article class="index-card">
+					<a class="shot" href="03-corpus.html?view=directory">
+						<img src="screenshots/corpus-directory.png" alt="史料卷目录紧凑列表" />
+					</a>
+					<div class="index-body">
+						<h2>03b · 史料卷目录速览</h2>
+						<p>同一套紧凑顶栏下的卷目录：返回、书名、目录 / 正文切换在一行内完成，卷列表四列铺开，当前卷以墨绿底色标出。</p>
+						<ul>
+							<li>顶栏高度 46px，底部分隔线收束视线</li>
+							<li>卷行：序号 + 卷名，hover 浅底，当前卷主色描边</li>
+							<li>点击任意卷直接进入正文并保持上次的阅读方式</li>
+							<li>阅读页页脚保留维基文库来源与 CC BY-SA 4.0 署名</li>
+						</ul>
+						<div class="index-links">
+							<a href="03-corpus.html?view=directory">打开卷目录 →</a>
+							<a href="screenshots/corpus-reading.png">正文截图 →</a>
+							<a href="screenshots/corpus-shelf.png">书架截图 →</a>
+						</div>
+					</div>
+				</article>
+				<article class="index-card">
+					<a class="shot" href="06-corpus-read.html?mode=both">
+						<img src="screenshots/06-corpus-dual.png" alt="史料正文双栏对照" />
+					</a>
+					<div class="index-body">
+						<h2>06 · 史料正文阅读（原文 / 译文 / 对照）</h2>
+						<p>独立设计稿：阅读区只保留元信息行、正文与页脚；原文、白话译文、双栏对照与卷目录浮层统一收纳在紧凑顶栏。</p>
+						<ul>
+							<li>顶栏单行：返回 → 书名 + 分类卷数 → 目录 / 正文 → 卷目录浮层 → 原文 / 译文 / 对照</li>
+							<li>阅读卡片：卷名 + 维基文库版本与 CC BY-SA 署名，字号三档（小 / 中 / 大）与上一卷 / 下一卷</li>
+							<li>对照模式左右各半、中间拖拽把手，两侧各自滚动；译文标注离线预翻覆盖率，未收录卷显示空态与「只看原文」</li>
+							<li>卷目录浮层：3 列卷行、当前卷高亮并自动居中；示例数据取自真实 corpus_entry（资治通鉴 卷258 原文与 94 条译文）</li>
+						</ul>
+						<div class="index-links">
+							<a href="06-corpus-read.html?mode=original">原文 →</a>
+							<a href="06-corpus-read.html?mode=translation">译文 →</a>
+							<a href="06-corpus-read.html?mode=both">双栏对照 →</a>
+							<a href="06-corpus-read.html?mode=original&amp;toc=1">卷目录浮层 →</a>
+							<a href="06-corpus-read.html?empty=1&amp;mode=both">暂无译文空态 →</a>
+						</div>
+					</div>
+				</article>
+
+				<article class="index-card">
+					<a class="shot" href="07-writing.html?view=reading&amp;state=accepted">
+						<img src="screenshots/07-writing-accepted.png" alt="作品正文创作：已接受正文" />
+					</a>
+					<div class="index-body">
+						<h2>07 · 作品正文创作（生成 / 阅读 / 批量队列）</h2>
+						<p>把「04 正文创作」拆成「正文」与「目录与批量操作」两态：正文页三栏（章节目录 / 章节主体 / 创作助手），覆盖已接受、生成中、待人工审阅、生成中断四种章节状态。</p>
+						<ul>
+							<li>已接受：朗读与整章音频条、已确认故事状态卡（含前文带入折叠）、元信息面板、重新生成确认与归档恢复、进入下一章</li>
+							<li>生成中：逐字保存进度条与流式正文光标；队列进行中横幅（第 4 / 8 章 · 停止队列）</li>
+							<li>待人工审阅：草稿编辑卡、选区「改写选区」浮出按钮与改写弹窗、确认故事状态弹窗（摘要 + 四类条目 + 伏笔核对）</li>
+							<li>生成中断：保留字符数、费用核对勾选、从已保存处继续生成 / 重新请求本章</li>
+							<li>目录与批量操作：写作方案外发确认、批量队列、章纲 / 正文重生成、跨章伏笔、章节卡片（含编辑字段）、AI 续设下一章</li>
+						</ul>
+						<div class="index-links">
+							<a href="07-writing.html?view=reading&amp;state=accepted">已接受正文 →</a>
+							<a href="07-writing.html?view=reading&amp;state=generating&amp;queue=1">生成中 · 队列 →</a>
+							<a href="07-writing.html?view=reading&amp;state=review">待人工审阅 →</a>
+							<a href="07-writing.html?view=reading&amp;state=review&amp;dialog=rewrite">改写选区弹窗 →</a>
+							<a href="07-writing.html?view=reading&amp;state=review&amp;dialog=accept">确认故事状态弹窗 →</a>
+							<a href="07-writing.html?view=reading&amp;state=interrupted">生成中断 →</a>
+							<a href="07-writing.html?view=reading&amp;state=accepted&amp;focus=1">专注模式 →</a>
+							<a href="07-writing.html?view=outline">目录与批量操作 →</a>
+						</div>
+					</div>
+				</article>
+			</div>
+
+			<div class="principle" style="margin-top: 18px">
+				<strong>设计令牌（沿用 src/app/globals.css，不新增色系）</strong>
+				<div class="token-swatches">
+					<span class="swatch"><i style="background: #17735a"></i>主色 #17735a</span>
+					<span class="swatch"><i style="background: #244b43"></i>墨绿 #244b43</span>
+					<span class="swatch"><i style="background: #b66b45"></i>铜 #b66b45</span>
+					<span class="swatch"><i style="background: #85946c"></i>苔绿 #85946c</span>
+					<span class="swatch"><i style="background: #ab7540"></i>琥珀 #ab7540</span>
+					<span class="swatch"><i style="background: #4a7a5c"></i>成功 #4a7a5c</span>
+					<span class="swatch"><i style="background: #f5f3ed"></i>纸底 #f5f3ed</span>
+					<span class="swatch"><i style="background: #fffefa"></i>表面 #fffefa</span>
+					<span class="swatch"><i style="background: #202b2a"></i>墨色 #202b2a</span>
+					<span class="swatch"><i style="background: #66716b"></i>次级文字 #66716b</span>
+					<span class="swatch"><i style="background: #dedfd6"></i>分隔线 #dedfd6</span>
+				</div>
+				<p style="margin-top: 10px">
+					字体：标题 Songti SC / STSong；正文 Avenir Next / PingFang SC；数字与代码 SFMono / Menlo。圆角保持现有 <code>--radius</code>（0.25rem 基准，卡片 10–12px）。深色模式沿用 <code>.dark</code> 类与既有令牌变量，实施时直接复用。
+				</p>
+			</div>
+
+			<footer class="index-hero" style="margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); border-bottom: 0; align-items: center">
+				<p style="margin: 0; max-width: none">
+					审阅方式：直接打开任意 HTML 原型即可点击切换状态；每个页面顶部「审阅条」可跳转到相关视图。截图统一存于 <code>screenshots/</code>，设计说明见 <code>README.md</code>。
+				</p>
+			</footer>
+		</div>
+	</body>
+</html>

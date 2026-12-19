@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>设计稿 · 史料正文阅读</title>
+		<link rel="stylesheet" href="styles.css" />
+		<script src="ui.js"></script>
+	</head>
+	<body>
+		<div class="review">
+			<div><span class="dot"></span>设计稿 06 / 史料正文阅读 · 原文 / 译文 / 对照</div>
+			<div class="review-links">
+				<a href="index.html">设计稿索引</a>
+				<a href="?mode=original">原文</a>
+				<a href="?mode=translation">译文</a>
+				<a href="?mode=both">双栏对照</a>
+				<a href="?toc=1">卷目录浮层</a>
+				<a href="?empty=1&amp;mode=both">暂无译文</a>
+				<a href="03-corpus.html?view=shelf">紧凑全景</a>
+			</div>
+		</div>
+
+		<div class="app">
+			<aside class="sidebar">
+				<div class="brand-row">
+					<a class="brand" href="#">
+						<span class="seal">史</span>
+						<span class="brand-name">史稿</span>
+					</a>
+					<button class="side-switch" title="切换导航模式" aria-label="切换导航模式">
+						<svg class="ic"><use href="#i-panel-left-close" /></svg>
+					</button>
+				</div>
+				<nav class="nav-list" aria-label="主导航">
+					<a class="nav-item" href="01-works.html"><svg class="ic"><use href="#i-book" /></svg><span>我的作品</span></a>
+					<a class="nav-item active" href="#"><svg class="ic"><use href="#i-library" /></svg><span>史料</span></a>
+					<a class="nav-item" href="#"><svg class="ic"><use href="#i-scroll" /></svg><span>AI 调用日志</span></a>
+				</nav>
+				<a class="nav-item" href="05-settings.html"><svg class="ic"><use href="#i-settings" /></svg><span>设置</span></a>
+				<div class="sidebar-foot">
+					<button class="icon-btn" title="切换浅色/深色" aria-label="切换浅色/深色">
+						<svg class="ic"><use href="#i-sun" /></svg>
+					</button>
+				</div>
+			</aside>
+
+			<main class="main" id="main">
+				<div class="corpus-page">
+					<div class="corpus-toolbar">
+						<a class="back" href="03-corpus.html?view=shelf" aria-label="返回书目" title="返回书目">
+							<svg class="ic"><use href="#i-arrow-left" /></svg>
+						</a>
+						<div class="corpus-bar-title">
+							<strong id="bar-title">资治通鉴</strong>
+							<small id="bar-sub">补充必含 · 294 卷</small>
+						</div>
+						<div class="grow"></div>
+						<div class="seg primary" role="tablist" aria-label="史料视图">
+							<a href="03-corpus.html?view=directory" aria-pressed="false"><svg class="ic ic-sm"><use href="#i-list" /></svg>目录</a>
+							<a href="#" aria-pressed="true" aria-current="page"><svg class="ic ic-sm"><use href="#i-book" /></svg>正文</a>
+						</div>
+						<div class="tool-group">
+							<button class="icon-btn" id="toc-btn" title="卷目录" aria-label="卷目录" aria-haspopup="dialog" aria-expanded="false">
+								<svg class="ic"><use href="#i-list" /></svg>
+							</button>
+							<div class="seg" role="group" aria-label="阅读方式">
+								<button type="button" data-read-mode="original" aria-pressed="true" title="仅看原文"><svg class="ic ic-sm"><use href="#i-book" /></svg>原文</button>
+								<button type="button" data-read-mode="translation" aria-pressed="false" title="仅看译文"><svg class="ic ic-sm"><use href="#i-languages" /></svg>译文</button>
+								<button type="button" data-read-mode="both" aria-pressed="false" title="原文与译文并排"><svg class="ic ic-sm"><use href="#i-columns" /></svg>对照</button>
+							</div>
+						</div>
+					</div>
+
+					<div class="reader-shell" id="reader-shell">
+						<div class="reader-meta">
+							<div class="reader-meta-title">
+								<h2 id="current-volume">卷258</h2>
+								<p>
+									<span id="attribution-prefix">维基文库贡献者 · 版本 1554177 ·</span>
+									<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>
+								</p>
+							</div>
+							<div class="meta-tools">
+								<div class="font-stepper" role="group" aria-label="正文字号">
+									<button type="button" id="font-minus" aria-label="减小字号" title="减小字号">A−</button>
+									<span id="font-label">中</span>
+									<button type="button" id="font-plus" aria-label="增大字号" title="增大字号">A+</button>
+								</div>
+								<span class="divider-v"></span>
+								<div class="meta-nav" role="group" aria-label="切换卷">
+									<button type="button" id="prev-vol"><svg class="ic ic-sm"><use href="#i-chevron-left" /></svg>上一卷</button>
+									<button type="button" id="next-vol">下一卷<svg class="ic ic-sm"><use href="#i-chevron-right" /></svg></button>
+								</div>
+							</div>
+						</div>
+
+						<div class="reader-panes" id="reader-panes">
+							<div class="pane split-pane" id="pane-original">
+								<div class="pane-label" id="label-original">原文</div>
+								<div class="prose" id="orig-zztj">
+									<p class="year-label">起屠維作噩，盡重光大淵獻，凡三年。</p>
+									<p class="year-label">昭宗聖穆景文孝皇帝上之上龍紀元年（己酉，公元八八九年）</p>
+									<p>春，正月，癸巳朔，赦天下，改元。</p>
+									<p>以翰林學士承旨、兵部侍郎劉崇望同平章事。</p>
+									<p>汴將龐師古拔宿遷，軍於呂梁。時溥逆戰，大敗，還保彭城。</p>
+									<p>壬子，蔡將郭璠殺申叢，送秦宗權於汴，告朱全忠云：「叢謀復立宗權。」全忠以璠為淮西留後。</p>
+									<p>戊申，王建大破山行章於新繁，殺獲近萬人，行章僅以身免。楊晟懼，徙屯三交，行章屯濛陽，與建相持。</p>
+									<p>二月，朱全忠送秦宗權至京師，斬於獨柳。京兆尹孫揆監刑，宗權於檻車中引首謂揆曰：「尚書察宗權豈反者邪？但輸忠不效耳。」觀者皆笑。揆，逖之族孫也。</p>
+									<p>三月，加朱全忠兼中書令，進爵東平郡王。全忠既克蔡州，軍勢益盛。加奉國節度使趙德諲中書令，加蔡州節度使趙犨同平章事，充忠武節度使，以陳州為治所。會犨有疾，悉以軍府事授其弟昶，表乞骸骨，詔以昶代為忠武節度使。未幾，犨薨。</p>
+									<p>李克用大發兵，遣李罕之、李存孝攻孟方立，六月，拔磁、洺二州。方立遣大將馬溉、袁奉韜將兵數萬拒之，戰於琉璃陂，方立兵大敗，二將皆為所擒，克用乘勝進攻邢州。方立性猜忌，諸將多怨，至是皆不為方立用，方立慚懼，飲藥死。</p>
+								</div>
+								<div class="prose" id="orig-sj" hidden>
+									<p>黃帝者，少典之子，姓公孫，名曰軒轅。生而神靈，弱而能言，幼而徇齊，長而敦敏，成而聰明。</p>
+									<p>軒轅之時，神農氏世衰。諸侯相侵伐，暴虐百姓，而神農氏弗能征。於是軒轅乃習用干戈，以征不享，諸侯咸來賓從。而蚩尤最爲暴，莫能伐。炎帝欲侵陵諸侯，諸侯咸歸軒轅。軒轅乃修德振兵，治五氣，蓺五種，撫萬民，度四方，教熊羆貔貅貙虎，以與炎帝戰於阪泉之野。三戰，然後得其志。</p>
+									<p>東至于海，登丸山，及岱宗。西至于空桐，登雞頭。南至于江，登熊、湘。北逐葷粥，合符釜山，而邑于涿鹿之阿。</p>
+									<p>遷徙往來無常處，以師兵爲營衛。官名皆以雲命，爲雲師。置左右大監，監于萬國。萬國和，而鬼神山川封禪與爲多焉。</p>
+								</div>
+							</div>
+
+							<div class="split-grip" id="split-grip" aria-hidden="true" title="拖拽调整原文与译文宽度">
+								<svg class="ic"><use href="#i-grip" /></svg>
+							</div>
+
+							<div class="pane" id="pane-translation">
+								<div class="pane-label">白话译文</div>
+								<div id="trans-zztj">
+									<p class="trans-note">已收录 94 条记事的译文，覆盖本卷部分内容；未收录段落请以原文为准。</p>
+									<div class="prose">
+										<p class="year-label">龙纪元年（己酉，公元 889 年）</p>
+										<p>朝廷任命翰林学士承旨、兵部侍郎刘崇望同平章事（即宰相）。</p>
+										<p>蔡州将领郭璠杀死申丛，将秦宗权押送至汴州，告诉朱全忠说：“申丛谋划重新拥立秦宗权。”朱全忠任命郭璠为淮西留后。</p>
+										<p>王建在新繁大败山行章，斩杀和俘获近万人，山行章仅以身免逃脱。杨晟感到恐惧，移师屯驻三交，山行章屯驻濛阳，与王建对峙。</p>
+										<p>朱全忠将秦宗权押送至京城，在独柳处将其斩首。京兆尹孙揆监刑，秦宗权在囚车中伸头对孙揆说：“尚书观察我难道像是反贼吗？只是效忠没有成功罢了。”围观的人都笑了。孙揆是孙逖的族孙。</p>
+										<p>朝廷加授朱全忠兼中书令，进封东平郡王。朱全忠攻克蔡州后，军势更加强盛。恰逢赵犨患病，便将全部军府事务交给其弟赵昶，上表请求退休，朝廷下诏由赵昶接替担任忠武节度使。</p>
+									</div>
+								</div>
+								<div id="trans-sj" hidden>
+									<div class="trans-empty">
+										<span class="te-icon"><svg class="ic ic-lg"><use href="#i-languages" /></svg></span>
+										<strong>本卷暂无已收录的译文</strong>
+										<p>译文来自离线预翻，仅覆盖部分卷次与记事。可切换到「原文」阅读，或稍后再来查看。</p>
+										<button type="button" class="btn btn-outline btn-sm" data-read-mode="original"><svg class="ic ic-sm"><use href="#i-book" /></svg>只看原文</button>
+									</div>
+								</div>
+							</div>
+						</div>
+
+						<div class="reader-foot">
+							<span>原文来自维基文库，遵循 CC BY-SA 4.0 署名与相同方式共享</span>
+							<span class="mono" id="volume-progress">卷258 / 294</span>
+						</div>
+					</div>
+				</div>
+			</main>
+		</div>
+
+		<!-- 卷目录浮层 -->
+		<div class="volume-pop" id="toc-pop" role="dialog" aria-label="选择卷">
+			<div class="volume-pop-head">
+				<strong>卷目录</strong>
+				<span id="toc-count">294 卷</span>
+				<button type="button" class="icon-btn" id="toc-close" aria-label="关闭卷目录" title="关闭">
+					<svg class="ic ic-sm"><use href="#i-x" /></svg>
+				</button>
+			</div>
+			<nav class="volume-pop-grid" id="toc-grid" aria-label="史料卷目录"></nav>
+		</div>
+
+		<script>
+			(function () {
+				var params = new URLSearchParams(location.search);
+				var BOOKS = {
+					zztj: { name: '资治通鉴', cat: '补充必含', total: 294, volume: '卷258', number: 258, oldid: '1554177', trans: true },
+					sj: { name: '史记', cat: '二十四史', total: 130, volume: '卷1', number: 1, oldid: '235671', trans: false }
+				};
+				var empty = params.get('empty') === '1';
+				var book = BOOKS[empty ? 'sj' : 'zztj'];
+				var mode = params.get('mode') || 'original';
+				var fontSizes = [
+					{ size: '15px', label: '小' },
+					{ size: '17px', label: '中' },
+					{ size: '19px', label: '大' }
+				];
+				var fontLevel = 1;
+
+				var panes = document.getElementById('reader-panes');
+				var original = document.getElementById('pane-original');
+				var translation = document.getElementById('pane-translation');
+				var grip = document.getElementById('split-grip');
+				var tocPop = document.getElementById('toc-pop');
+				var tocBtn = document.getElementById('toc-btn');
+				var tocGrid = document.getElementById('toc-grid');
+
+				function renderBookInfo() {
+					document.getElementById('bar-title').textContent = book.name;
+					document.getElementById('bar-sub').textContent = book.cat + ' · ' + book.total + ' 卷';
+					document.getElementById('current-volume').textContent = book.volume;
+					document.getElementById('attribution-prefix').textContent = '维基文库贡献者 · 版本 ' + book.oldid + ' ·';
+					document.getElementById('volume-progress').textContent = book.volume + ' / ' + book.total;
+					document.getElementById('toc-count').textContent = book.total + ' 卷';
+					document.getElementById('prev-vol').disabled = book.number <= 1;
+					document.getElementById('next-vol').disabled = book.number >= book.total;
+				}
+
+				function renderToc() {
+					var rows = [];
+					for (var i = 1; i <= book.total; i++) {
+						var name = '卷' + i;
+						rows.push(
+							'<button type="button" class="vp-row' + (i === book.number ? ' active' : '') + '" data-volume="' + name + '" data-num="' + i + '">' +
+								'<span class="num">' + String(i).padStart(3, '0') + '</span>' +
+								'<span class="name">' + name + '</span>' +
+							'</button>'
+						);
+					}
+					tocGrid.innerHTML = rows.join('');
+				}
+
+				function setReadMode(next) {
+					mode = next || 'original';
+					var both = mode === 'both';
+					var showOriginal = mode !== 'translation';
+					var showTranslation = mode !== 'original';
+					original.hidden = !showOriginal;
+					translation.hidden = !showTranslation;
+					grip.hidden = !both;
+					panes.classList.toggle('split', both);
+					original.classList.toggle('split-pane', both);
+					document.getElementById('label-original').style.display = both ? '' : 'none';
+					document.getElementById('orig-zztj').hidden = empty;
+					document.getElementById('orig-sj').hidden = !empty;
+					document.getElementById('trans-zztj').hidden = empty;
+					document.getElementById('trans-sj').hidden = !empty;
+					document.querySelectorAll('[data-read-mode]').forEach(function (b) {
+						b.setAttribute('aria-pressed', String(b.dataset.readMode === mode));
+					});
+				}
+
+				function setFont(level) {
+					fontLevel = Math.max(0, Math.min(fontSizes.length - 1, level));
+					var current = fontSizes[fontLevel];
+					document.getElementById('font-label').textContent = current.label;
+					document.querySelectorAll('#reader-panes .prose').forEach(function (el) {
+						el.style.fontSize = current.size;
+					});
+					document.getElementById('font-minus').disabled = fontLevel === 0;
+					document.getElementById('font-plus').disabled = fontLevel === fontSizes.length - 1;
+				}
+
+				function openToc() {
+					var r = tocBtn.getBoundingClientRect();
+					var width = 348;
+					var left = Math.max(12, Math.min(r.right - width, window.innerWidth - width - 12));
+					tocPop.style.left = left + 'px';
+					tocPop.style.top = r.bottom + 8 + 'px';
+					if (params.get('noanim') === '1') tocPop.style.animation = 'none';
+					tocPop.classList.add('open');
+					tocBtn.setAttribute('aria-expanded', 'true');
+					var active = tocGrid.querySelector('.vp-row.active');
+					if (active) tocGrid.scrollTop = Math.max(0, active.offsetTop - tocGrid.clientHeight / 2 + active.offsetHeight / 2);
+				}
+
+				function closeToc() {
+					tocPop.classList.remove('open');
+					tocBtn.setAttribute('aria-expanded', 'false');
+				}
+
+				document.querySelectorAll('[data-read-mode]').forEach(function (b) {
+					b.addEventListener('click', function () {
+						setReadMode(b.dataset.readMode);
+						closeToc();
+					});
+				});
+				document.getElementById('font-minus').addEventListener('click', function () {
+					setFont(fontLevel - 1);
+				});
+				document.getElementById('font-plus').addEventListener('click', function () {
+					setFont(fontLevel + 1);
+				});
+				document.getElementById('prev-vol').addEventListener('click', function () {
+					if (book.number > 1) {
+						book.number -= 1;
+						book.volume = '卷' + book.number;
+						renderBookInfo();
+						renderToc();
+					}
+				});
+				document.getElementById('next-vol').addEventListener('click', function () {
+					if (book.number < book.total) {
+						book.number += 1;
+						book.volume = '卷' + book.number;
+						renderBookInfo();
+						renderToc();
+					}
+				});
+
+				tocBtn.addEventListener('click', function (e) {
+					e.stopPropagation();
+					if (tocPop.classList.contains('open')) closeToc();
+					else openToc();
+				});
+				document.getElementById('toc-close').addEventListener('click', closeToc);
+				tocGrid.addEventListener('click', function (e) {
+					var row = e.target.closest('.vp-row');
+					if (!row) return;
+					book.number = parseInt(row.dataset.num, 10);
+					book.volume = row.dataset.volume;
+					renderBookInfo();
+					renderToc();
+					closeToc();
+				});
+				document.addEventListener('click', function (e) {
+					if (!tocPop.contains(e.target) && e.target !== tocBtn) closeToc();
+				});
+				document.addEventListener('keydown', function (e) {
+					if (e.key === 'Escape') closeToc();
+				});
+
+				renderBookInfo();
+				renderToc();
+				setFont(1);
+				setReadMode(mode);
+				if (params.get('toc') === '1') {
+					setTimeout(openToc, 60);
+				}
+			})();
+		</script>
+	</body>
+</html>

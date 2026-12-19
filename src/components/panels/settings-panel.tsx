@@ -1,23 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, KeyRound, RefreshCw, ShieldCheck } from "lucide-react";
+import {
+	AlertTriangle,
+	Check,
+	CheckCircle2,
+	Copy,
+	KeyRound,
+	LoaderCircle,
+	RefreshCw,
+	ScrollText,
+	ShieldCheck,
+} from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 
 type ModelsResponse = {
 	provider?: string;
@@ -43,8 +44,49 @@ const contentSecurityEndpoints = [
 	["green-cip.cn-beijing.aliyuncs.com", "北京"],
 ] as const;
 
+const contentSecurityEnvNames = "CONTENT_SECURITY_ACCESS_KEY_ID · CONTENT_SECURITY_ACCESS_KEY_SECRET";
+
+const selectClass =
+	"h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+
+function SectionHead({ icon, title, hint }: { icon: ReactNode; title: string; hint?: string }) {
+	return (
+		<div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+			<h3 className="flex items-center gap-2 text-[13.5px] font-semibold text-foreground">
+				<span className="text-muted-foreground">{icon}</span>
+				{title}
+			</h3>
+			{hint && <small className="text-[11px] text-muted-foreground/80">{hint}</small>}
+		</div>
+	);
+}
+
+function StatTile({ label, value, dot }: { label: string; value: ReactNode; dot?: "success" | "warning" | "muted" }) {
+	return (
+		<div className="rounded-[10px] bg-surface px-3.5 py-3 ring-1 ring-border ring-inset">
+			<span className="block text-[10.5px] tracking-[0.1em] text-muted-foreground/80">{label}</span>
+			<strong className="mt-1 flex items-center gap-1.5 font-serif text-[15px] font-semibold text-foreground">
+				{dot && (
+					<span
+						aria-hidden="true"
+						className={cn(
+							"size-[7px] shrink-0 rounded-full ring-[3px]",
+							dot === "success" && "bg-success ring-success/20",
+							dot === "warning" && "bg-warning ring-warning/20",
+							dot === "muted" && "bg-muted-foreground/50 ring-muted",
+						)}
+					/>
+				)}
+				{value}
+			</strong>
+		</div>
+	);
+}
+
 export function SettingsPanel() {
 	const router = useRouter();
+	const [tab, setTab] = useState<"models" | "publish">("models");
+	const [copied, setCopied] = useState<string | null>(null);
 	const [data, setData] = useState<ModelsResponse | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [failed, setFailed] = useState("");
@@ -96,9 +138,33 @@ export function SettingsPanel() {
 	useEffect(() => {
 		void load();
 		void loadPublish();
+		const requested = new URLSearchParams(location.search).get("tab");
+		if (requested === "publish" || requested === "models") setTab(requested);
 	}, []);
 
-	async function save(event: React.FormEvent<HTMLFormElement>) {
+	function chooseTab(next: "models" | "publish") {
+		setTab(next);
+		try {
+			const url = new URL(location.href);
+			if (next === "models") url.searchParams.delete("tab");
+			else url.searchParams.set("tab", next);
+			history.replaceState(null, "", url);
+		} catch {
+			// 地址无法更新时仍保持页内切换。
+		}
+	}
+
+	async function copyText(key: string, text: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+			setCopied(key);
+			window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1400);
+		} catch {
+			// 剪贴板不可用时忽略，文本仍可手动选择复制。
+		}
+	}
+
+	async function save(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		setSaving(true);
 		setFailed("");
@@ -122,7 +188,7 @@ export function SettingsPanel() {
 		}
 	}
 
-	async function savePublishConfig(event: React.FormEvent<HTMLFormElement>) {
+	async function savePublishConfig(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		setPublishSaving(true);
 		setPublishFailed("");
@@ -146,185 +212,325 @@ export function SettingsPanel() {
 		}
 	}
 
+	const configured = data?.configured ?? false;
+	const publishConfigured = publishConfig?.configured ?? false;
+	const publishEndpointLabel = contentSecurityEndpoints.find(([value]) => value === publishConfig?.endpoint)?.[1] ?? "未设置";
+
 	return (
-		<div className="mx-auto flex w-full max-w-[60rem] flex-col gap-6 px-6 py-8">
+		<div className="mx-auto flex w-full max-w-[61.25rem] flex-col px-4 py-7 pb-14 sm:px-[34px]">
 			<header className="flex items-start justify-between gap-4">
 				<div>
-					<h2 className="font-serif text-[18px] text-foreground">百炼调用配置</h2>
-					<p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
-						Key 只由本机服务端读取，不进入作品数据与导出；未配置时应用不发送任何外部请求。
+					<h1 className="font-serif text-[26px] leading-tight tracking-[0.02em] text-foreground">设置</h1>
+					<p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
+						本机配置与发布自检。密钥与 AccessKey 只由服务端读取，不写入作品数据。
 					</p>
 				</div>
-				<Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-					<RefreshCw size={14} /> 重新检查
+				<Button
+					variant="outline"
+					onClick={() => {
+						void load();
+						void loadPublish();
+					}}
+					disabled={loading}
+				>
+					<RefreshCw size={14} aria-hidden="true" /> 重新检查
 				</Button>
 			</header>
 
-			{failed && (
-				<Alert variant="destructive">
-					<AlertTriangle />
-					<AlertTitle>配置读取失败</AlertTitle>
-					<AlertDescription>{failed}</AlertDescription>
-				</Alert>
-			)}
+			<div className="mt-[18px] flex gap-1 border-b border-border" role="tablist" aria-label="设置分区">
+				<button
+					type="button"
+					role="tab"
+					aria-selected={tab === "models"}
+					onClick={() => chooseTab("models")}
+					className={cn(
+						"relative inline-flex h-10 items-center gap-[7px] px-3.5 text-[13px] whitespace-nowrap transition-colors",
+						tab === "models"
+							? "font-semibold text-primary after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-t-sm after:bg-primary"
+							: "text-muted-foreground hover:text-foreground",
+					)}
+				>
+					<KeyRound size={13} aria-hidden="true" />模型与密钥
+				</button>
+				<button
+					type="button"
+					role="tab"
+					aria-selected={tab === "publish"}
+					onClick={() => chooseTab("publish")}
+					className={cn(
+						"relative inline-flex h-10 items-center gap-[7px] px-3.5 text-[13px] whitespace-nowrap transition-colors",
+						tab === "publish"
+							? "font-semibold text-primary after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-t-sm after:bg-primary"
+							: "text-muted-foreground hover:text-foreground",
+					)}
+				>
+					<ShieldCheck size={13} aria-hidden="true" />发布自检
+					{publishConfig && (
+						<span
+							className={cn(
+								"inline-flex h-[18px] items-center rounded-full px-1.5 text-[10px] font-medium",
+								publishConfigured ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+							)}
+						>
+							{publishConfigured ? "已配置" : "未配置"}
+						</span>
+					)}
+				</button>
+			</div>
 
-			{loading ? (
-				<div className="flex flex-col gap-2">
-					<Skeleton className="h-10" />
-					<Skeleton className="h-32" />
-				</div>
-			) : data ? (
-				<section className="flex flex-col gap-4">
-					<div className="grid gap-3 sm:grid-cols-2">
-						<Stat label="计费模式" value={data.billingMode === "token-plan" ? "Token Plan 套餐" : "按量计费"} />
-						<Stat label="地域" value={`${data.region ?? "cn-beijing"} · ${data.configured ? "已配置" : "未配置"}`} />
-					</div>
-					<div className="flex flex-col gap-1.5 rounded-md border border-border bg-surface px-3 py-2.5">
-						<p className="flex items-center gap-1.5 text-[11px] tracking-wide text-muted-foreground uppercase">
-							<KeyRound size={12} /> 服务端点
-						</p>
-						<code className="break-all font-mono text-[12px] text-foreground">{data.baseURL}</code>
-					</div>
+			{tab === "models" ? (
+				<div role="tabpanel" className="mt-5 flex flex-col gap-3.5">
+					{failed && (
+						<Alert variant="destructive">
+							<AlertTriangle />
+							<AlertTitle>配置读取失败</AlertTitle>
+							<AlertDescription>{failed}</AlertDescription>
+						</Alert>
+					)}
 
-					<Separator />
-
-					<form onSubmit={save} className="flex flex-col gap-4">
-						<div className="flex flex-col gap-2">
-							<Label htmlFor="api-key">API Key</Label>
-							<Input id="api-key" type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="留空则保留当前密钥" />
-							<p className="text-[11px] text-muted-foreground">密钥仅保存在本机服务端，留空不会修改现有密钥。</p>
-						</div>
-						<div className="grid gap-4 sm:grid-cols-2">
-							{([
-								["writing-model", "正文模型", writingModel, setWritingModel],
-								["fast-model", "提取模型", fastModel, setFastModel],
-							] as const).map(([id, label, value, setValue]) => (
-								<div key={id} className="flex flex-col gap-2">
-									<Label htmlFor={id}>{label}</Label>
-									<select id={id} value={value} onChange={(event) => setValue(event.target.value)}
-										className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring">
-										{Object.entries(data.models ?? {}).map(([modelId, model]) => <option key={modelId} value={modelId}>{model.name}</option>)}
-									</select>
+					{loading && !data ? (
+						<>
+							<Skeleton className="h-[132px] rounded-lg" />
+							<Skeleton className="h-[220px] rounded-lg" />
+							<Skeleton className="h-[180px] rounded-lg" />
+						</>
+					) : data ? (
+						<>
+							<section className="rounded-lg border border-border bg-card px-5 py-[18px] shadow-xs">
+								<SectionHead icon={<CheckCircle2 size={14} aria-hidden="true" />} title="连接状态" hint="来自服务端环境变量与本机配置" />
+								<div className="grid gap-2.5 sm:grid-cols-3">
+									<StatTile label="计费模式" value={data.billingMode === "token-plan" ? "Token Plan 套餐" : "按量计费"} />
+									<StatTile label="服务地域" value={`${data.region ?? "cn-beijing"} · ${configured ? "已配置" : "未配置"}`} />
+									<StatTile label="连接状态" dot={configured ? "success" : "warning"} value={configured ? "已配置" : "未配置"} />
 								</div>
-							))}
-						</div>
-						<div className="flex items-center gap-3">
-							<Button type="submit" size="sm" disabled={saving}>{saving ? "保存中…" : "保存设置"}</Button>
-							{saved && <span role="status" className="text-xs text-success">设置已保存</span>}
-						</div>
-					</form>
+								<div className="mt-2.5 flex items-center gap-2.5 rounded-[9px] bg-surface px-3 py-2.5 ring-1 ring-border ring-inset">
+									<span className="inline-flex shrink-0 items-center gap-1.5 text-[10.5px] tracking-[0.08em] whitespace-nowrap text-muted-foreground/80">
+										<KeyRound size={12} aria-hidden="true" />服务端点
+									</span>
+									<code className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-foreground">{data.baseURL}</code>
+									<Button
+										type="button"
+										variant="outline"
+										size="xs"
+										onClick={() => void copyText("endpoint", data.baseURL ?? "")}
+									>
+										{copied === "endpoint" ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
+										{copied === "endpoint" ? "已复制" : "复制"}
+									</Button>
+								</div>
+							</section>
 
-					<Separator />
+							<section className="rounded-lg border border-border bg-card px-5 py-[18px] shadow-xs">
+								<SectionHead icon={<KeyRound size={14} aria-hidden="true" />} title="模型配置" hint="保存后立即生效，用于后续 AI 调用" />
+								<form onSubmit={save} className="flex flex-col gap-3">
+									<label className="flex flex-col gap-1.5">
+										<span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
+											API Key <small className="font-normal text-muted-foreground/80">仅保存在服务端，留空表示不修改</small>
+										</span>
+										<span className="relative block">
+											<KeyRound size={13} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground/70" />
+											<Input
+												id="api-key"
+												type="password"
+												autoComplete="new-password"
+												className="pl-8 font-mono text-[13px]"
+												value={apiKey}
+												onChange={(event) => setApiKey(event.target.value)}
+												placeholder="留空则保留当前密钥"
+											/>
+										</span>
+										<span className="text-[11px] leading-relaxed text-muted-foreground">密钥仅保存在本机服务端，留空不会修改现有密钥；页面不会回显已保存的密钥。</span>
+									</label>
+									<div className="grid gap-3 sm:grid-cols-2">
+										<label className="flex flex-col gap-1.5">
+											<span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
+												正文模型 <small className="font-normal text-muted-foreground/80">章节正文与改写</small>
+											</span>
+											<select id="writing-model" value={writingModel} onChange={(event) => setWritingModel(event.target.value)} className={selectClass}>
+												{Object.entries(data.models ?? {}).map(([modelId, model]) => (
+													<option key={modelId} value={modelId}>
+														{model.name}{data.writingModel === modelId ? "（当前）" : ""}
+													</option>
+												))}
+											</select>
+										</label>
+										<label className="flex flex-col gap-1.5">
+											<span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
+												提取模型 <small className="font-normal text-muted-foreground/80">人物、事件与史料提取</small>
+											</span>
+											<select id="fast-model" value={fastModel} onChange={(event) => setFastModel(event.target.value)} className={selectClass}>
+												{Object.entries(data.models ?? {}).map(([modelId, model]) => (
+													<option key={modelId} value={modelId}>
+														{model.name}{data.fastModel === modelId ? "（当前）" : ""}
+													</option>
+												))}
+											</select>
+										</label>
+									</div>
+									<div className="mt-0.5 flex items-center gap-2.5">
+										<Button type="submit" size="sm" disabled={saving}>
+											{saving ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} aria-hidden="true" />}
+											{saving ? "保存中…" : "保存设置"}
+										</Button>
+										{saved && (
+											<span role="status" className="inline-flex items-center gap-1.5 text-xs text-success">
+												<CheckCircle2 size={13} aria-hidden="true" />已保存
+											</span>
+										)}
+									</div>
+								</form>
+							</section>
 
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>模型</TableHead>
-								<TableHead>用途</TableHead>
-								<TableHead>输入 / 输出 · 元/百万 Token</TableHead>
-								<TableHead className="text-right">角色</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{Object.entries(data.models ?? {}).map(([id, model]) => (
-								<TableRow key={id}>
-									<TableCell className="font-serif text-[13px]">{model.name}</TableCell>
-									<TableCell className="text-muted-foreground">{model.role}</TableCell>
-									<TableCell className="font-mono text-[12px]">
-										{model.inputPricePerMillion} / {model.outputPricePerMillion}
-									</TableCell>
-									<TableCell className="text-right">
-										{data.writingModel === id && <Badge variant="success">正文</Badge>}{" "}
-										{data.fastModel === id && <Badge variant="secondary">提取</Badge>}
-										{data.writingModel !== id && data.fastModel !== id && <Badge variant="outline">未启用</Badge>}
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-
-					<p className="text-[11px] leading-relaxed text-muted-foreground">
-						价格为文档查询日快照，实际单价、促销与套餐 Credits 以百炼控制台为准。
-						{data.billingMode === "token-plan" && "套餐模式下不折算人民币费用。"}
-					</p>
-
-					<Separator />
-
-					<form onSubmit={savePublishConfig} className="flex flex-col gap-4">
-						<div className="flex items-start justify-between gap-3">
-							<div>
-								<h3 className="flex items-center gap-1.5 font-serif text-[15px] text-foreground">
-									<ShieldCheck size={15} /> 发布自检 · 阿里云内容安全
-								</h3>
-								<p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-									投稿发布前按章节调用 AI 生成文本鉴别（TextModerationPlus · text_aigc_detector）；疑似度达到阈值即判为未通过。AccessKey 只从环境变量读取，本页仅保存接入点与阈值。
+							<section className="rounded-lg border border-border bg-card px-5 py-[18px] shadow-xs">
+								<SectionHead icon={<ScrollText size={14} aria-hidden="true" />} title="模型目录" hint="价格单位：元 / 百万 Token（输入 · 输出）" />
+								<div className="overflow-x-auto">
+									<table className="w-full border-collapse text-[12.5px]">
+										<thead>
+											<tr>
+												<th className="border-b border-border px-2.5 py-2 text-left text-[10.5px] font-medium tracking-[0.06em] whitespace-nowrap text-muted-foreground/80">模型</th>
+												<th className="border-b border-border px-2.5 py-2 text-left text-[10.5px] font-medium tracking-[0.06em] whitespace-nowrap text-muted-foreground/80">用途</th>
+												<th className="border-b border-border px-2.5 py-2 text-left text-[10.5px] font-medium tracking-[0.06em] whitespace-nowrap text-muted-foreground/80">输入</th>
+												<th className="border-b border-border px-2.5 py-2 text-left text-[10.5px] font-medium tracking-[0.06em] whitespace-nowrap text-muted-foreground/80">输出</th>
+												<th className="border-b border-border px-2.5 py-2 text-right text-[10.5px] font-medium tracking-[0.06em] whitespace-nowrap text-muted-foreground/80">角色</th>
+											</tr>
+										</thead>
+										<tbody>
+											{Object.entries(data.models ?? {}).map(([id, model]) => (
+												<tr key={id} className="border-b border-border/60 transition-colors last:border-b-0 hover:bg-secondary/25">
+													<td className="px-2.5 py-2.5 align-middle font-serif text-[13px] text-foreground">{model.name}</td>
+													<td className="px-2.5 py-2.5 align-middle text-muted-foreground">{model.role}</td>
+													<td className="px-2.5 py-2.5 align-middle font-mono text-[11.5px] text-muted-foreground">{Number(model.inputPricePerMillion).toFixed(2)}</td>
+													<td className="px-2.5 py-2.5 align-middle font-mono text-[11.5px] text-muted-foreground">{Number(model.outputPricePerMillion).toFixed(2)}</td>
+													<td className="px-2.5 py-2.5 text-right align-middle">
+														{data.writingModel === id && <Badge variant="success">正文</Badge>}
+														{data.fastModel === id && <Badge variant="outline">提取</Badge>}
+														{data.writingModel !== id && data.fastModel !== id && <Badge variant="secondary">未启用</Badge>}
+													</td>
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</div>
+								<p className="mt-2.5 text-[11px] leading-[1.65] text-muted-foreground/80">
+									价格以阿里云百炼公开价目为参考，实际单价、促销与套餐 Credits 以控制台账单为准。修改正文模型或提取模型后，请先点击「保存设置」。
+									{data.billingMode === "token-plan" && " 套餐模式下不折算人民币费用。"}
 								</p>
+							</section>
+						</>
+					) : null}
+				</div>
+			) : (
+				<div role="tabpanel" className="mt-5 flex flex-col gap-3.5">
+					<section className="rounded-lg border border-border bg-card px-5 py-[18px] shadow-xs">
+						<div className="flex items-start justify-between gap-3.5">
+							<div className="flex items-center gap-2.5">
+								<span className="grid size-[34px] shrink-0 place-items-center rounded-[9px] bg-primary/10 text-primary ring-1 ring-primary/25 ring-inset">
+									<ShieldCheck size={16} aria-hidden="true" />
+								</span>
+								<div>
+									<h3 className="font-serif text-base font-semibold text-foreground">阿里云内容安全 · 发布自检</h3>
+									<p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
+										发布前检查正文的 AIGC 风险；疑似度达到阈值的章节会被标记，处理后才能提交发布。
+									</p>
+								</div>
 							</div>
-							<Badge variant={publishConfig?.configured ? "success" : "outline"}>
-								{publishConfig?.configured ? "已配置" : "未配置"}
-							</Badge>
+							{publishConfigured ? (
+								<Badge variant="success" className="h-5 shrink-0 gap-1.5">
+									<span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-current" />
+									已配置
+								</Badge>
+							) : (
+								<Badge variant="outline" className="h-5 shrink-0">未配置</Badge>
+							)}
 						</div>
+
+						<div className="mt-3.5 flex items-start gap-2.5 rounded-[9px] bg-[color-mix(in_oklab,var(--amber)_14%,var(--surface))] px-3 py-2.5 text-[11.5px] leading-[1.65] text-foreground ring-1 ring-[color-mix(in_oklab,var(--amber)_25%,transparent)] ring-inset">
+							<AlertTriangle size={13} aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--amber)]" />
+							<span>AccessKey 必须由服务端环境变量提供，保存表单不会写入密钥。未配置 AccessKey 时，发布视图仍可复制与导出，但不能运行自检或标记发布。</span>
+						</div>
+
+						<div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-[9px] bg-surface-sunken/60 px-3 py-2.5 font-mono text-[11px] break-all text-foreground ring-1 ring-border ring-inset">
+							<span>{contentSecurityEnvNames}</span>
+							<button
+								type="button"
+								onClick={() => void copyText("env-names", contentSecurityEnvNames)}
+								className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-surface px-2 font-sans text-[11px] text-muted-foreground ring-1 ring-border ring-inset transition-colors hover:text-primary hover:ring-primary/40"
+							>
+								{copied === "env-names" ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
+								{copied === "env-names" ? "已复制" : "复制变量名"}
+							</button>
+						</div>
+
 						{publishFailed && (
-							<Alert variant="destructive">
+							<Alert variant="destructive" className="mt-3">
 								<AlertTriangle />
 								<AlertDescription>{publishFailed}</AlertDescription>
 							</Alert>
 						)}
-						<div className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 px-3 py-2.5">
-							<p className="text-[11px] leading-relaxed text-muted-foreground">
-								在本机 <code className="font-mono text-foreground">.env.local</code> 中配置以下变量后重启服务生效；密钥不会写入页面、作品数据或本页配置文件。
-							</p>
-							<code className="break-all font-mono text-[11px] text-foreground">
-								CONTENT_SECURITY_ACCESS_KEY_ID · CONTENT_SECURITY_ACCESS_KEY_SECRET
-							</code>
-						</div>
-						<div className="grid gap-4 sm:grid-cols-2">
-							<div className="flex flex-col gap-2">
-								<Label htmlFor="content-security-endpoint">接入点</Label>
-								<select
-									id="content-security-endpoint"
-									value={endpoint}
-									onChange={(event) => setEndpoint(event.target.value)}
-									className="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-								>
-									{contentSecurityEndpoints.map(([value, label]) => (
-										<option key={value} value={value}>{label} · {value}</option>
-									))}
-								</select>
-							</div>
-							<div className="flex flex-col gap-2">
-								<Label htmlFor="content-security-threshold">未通过阈值（疑似度 %）</Label>
-								<Input
-									id="content-security-threshold"
-									type="number"
-									min={1}
-									max={100}
-									value={threshold}
-									onChange={(event) => setThreshold(event.target.value)}
-								/>
-							</div>
-						</div>
-						<div className="flex items-center gap-3">
-							<Button type="submit" size="sm" disabled={publishSaving}>
-								{publishSaving ? "保存中…" : "保存发布自检配置"}
-							</Button>
-							{publishSaved && <span role="status" className="text-xs text-success">配置已保存</span>}
-						</div>
-						<p className="text-[11px] leading-relaxed text-muted-foreground">
-						未在环境变量中提供 AccessKey 时，发布视图仍可复制与导出，但不能运行自检或标记发布。
-						</p>
-					</form>
-				</section>
-			) : null}
-		</div>
-	);
-}
 
-function Stat({ label, value }: { label: string; value: string }) {
-	return (
-		<div className="flex flex-col gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-			<span className="text-[11px] tracking-wide text-muted-foreground uppercase">{label}</span>
-			<strong className="font-serif text-[14px] font-normal text-foreground">{value}</strong>
+						<form onSubmit={savePublishConfig} className="mt-3.5 flex flex-col">
+							<div className="grid gap-3 sm:grid-cols-2">
+								<label className="flex flex-col gap-1.5">
+									<span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
+										接入点 <small className="font-normal text-muted-foreground/80">选择离你最近的绿网接入地域</small>
+									</span>
+									<select
+										id="content-security-endpoint"
+										value={endpoint}
+										onChange={(event) => setEndpoint(event.target.value)}
+										className={selectClass}
+									>
+										{contentSecurityEndpoints.map(([value, label]) => (
+											<option key={value} value={value}>{label} · {value}</option>
+										))}
+									</select>
+								</label>
+								<label className="flex flex-col gap-1.5">
+									<span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
+										未通过阈值（疑似度 %） <small className="font-normal text-muted-foreground/80">达到或超过即判为未通过</small>
+									</span>
+									<span className="relative block">
+										<Input
+											id="content-security-threshold"
+											type="number"
+											min={1}
+											max={100}
+											value={threshold}
+											onChange={(event) => setThreshold(event.target.value)}
+											className="pr-8 tabular-nums"
+										/>
+										<span className="pointer-events-none absolute inset-y-0 right-2.5 grid place-items-center text-[11px] text-muted-foreground">%</span>
+									</span>
+								</label>
+							</div>
+							<div className="mt-3.5 flex items-center gap-2.5">
+								<Button type="submit" size="sm" disabled={publishSaving}>
+									{publishSaving ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} aria-hidden="true" />}
+									{publishSaving ? "保存中…" : "保存发布自检配置"}
+								</Button>
+								{publishSaved && (
+									<span role="status" className="inline-flex items-center gap-1.5 text-xs text-success">
+										<CheckCircle2 size={13} aria-hidden="true" />配置已保存
+									</span>
+								)}
+							</div>
+							<p className="mt-2.5 text-[11px] leading-[1.65] text-muted-foreground/80">
+								未在环境变量中提供 AccessKey 时，发布视图仍可复制与导出，但不能运行自检或标记发布。
+								判定规则：仅当检测服务返回「疑似」且疑似度 ≥ 阈值时，章节才标记为未通过。阈值越低越严格；建议保持在 70–90 之间。
+							</p>
+						</form>
+					</section>
+
+					<section className="rounded-lg border border-border bg-card px-5 py-[18px] shadow-xs">
+						<SectionHead icon={<CheckCircle2 size={14} aria-hidden="true" />} title="当前检查状态" hint="以已保存的发布自检配置为准" />
+						<div className="grid gap-2.5 sm:grid-cols-3">
+							<StatTile label="检测服务" dot={publishConfigured ? "success" : "warning"} value={publishConfigured ? "已配置" : "未配置"} />
+							<StatTile label="接入点" value={publishEndpointLabel} />
+							<StatTile label="未通过阈值" value={publishConfig?.threshold != null ? `${publishConfig.threshold}%` : "—"} />
+						</div>
+					</section>
+				</div>
+			)}
 		</div>
 	);
 }

@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>设计稿 · PC 导航模式</title>
+		<link rel="stylesheet" href="styles.css" />
+		<script src="ui.js"></script>
+	</head>
+	<body>
+		<div class="review">
+			<div><span class="dot"></span>设计稿 02 / PC 导航模式手动切换</div>
+			<div class="review-links">
+				<a href="index.html">设计稿索引</a>
+				<a href="?mode=sidebar">侧栏展开</a>
+				<a href="?mode=rail">图标栏</a>
+				<a href="?mode=top">顶部导航</a>
+				<a href="?mode=sidebar&amp;popover=1">切换浮层</a>
+			</div>
+		</div>
+
+		<div class="app" id="app">
+			<!-- 顶部导航（仅 top 模式显示） -->
+			<header class="topbar">
+				<a class="brand" href="#">
+					<span class="seal">史</span>
+					<span class="brand-name">史稿</span>
+				</a>
+				<nav class="top-nav" aria-label="主导航">
+					<a class="active" href="#"><svg class="ic"><use href="#i-book" /></svg>我的作品</a>
+					<a href="#"><svg class="ic"><use href="#i-library" /></svg>史料</a>
+					<a href="#"><svg class="ic"><use href="#i-scroll" /></svg>AI 调用日志</a>
+					<a href="#"><svg class="ic"><use href="#i-settings" /></svg>设置</a>
+				</nav>
+				<div class="top-actions">
+					<button class="icon-btn" title="切换浅色/深色" aria-label="切换浅色/深色">
+						<svg class="ic"><use href="#i-sun" /></svg>
+					</button>
+					<span class="divider-v"></span>
+					<button class="icon-btn soft top-switch" title="切换导航模式" aria-label="切换导航模式" data-switch>
+						<svg class="ic"><use href="#i-panel-top" /></svg>
+					</button>
+				</div>
+			</header>
+
+			<!-- 侧栏 / 图标栏 -->
+			<aside class="sidebar">
+				<div class="brand-row">
+					<a class="brand" href="#">
+						<span class="seal">史</span>
+						<span class="brand-name">史稿</span>
+					</a>
+					<button class="side-switch" title="切换导航模式" aria-label="切换导航模式" data-switch>
+						<svg class="ic"><use href="#i-panel-left-close" /></svg>
+					</button>
+				</div>
+				<nav class="nav-list" aria-label="主导航">
+					<a class="nav-item active" href="#" title="我的作品"><svg class="ic"><use href="#i-book" /></svg><span>我的作品</span></a>
+					<a class="nav-item" href="#" title="史料"><svg class="ic"><use href="#i-library" /></svg><span>史料</span></a>
+					<a class="nav-item" href="#" title="AI 调用日志"><svg class="ic"><use href="#i-scroll" /></svg><span>AI 调用日志</span></a>
+				</nav>
+				<a class="nav-item" href="#" title="设置"><svg class="ic"><use href="#i-settings" /></svg><span>设置</span></a>
+				<div class="sidebar-foot">
+					<button class="icon-btn" title="切换浅色/深色" aria-label="切换浅色/深色">
+						<svg class="ic"><use href="#i-sun" /></svg>
+					</button>
+					<button class="icon-btn rail-switch" title="切换导航模式" aria-label="切换导航模式" data-switch style="display: none">
+						<svg class="ic"><use href="#i-panel-left-open" /></svg>
+					</button>
+				</div>
+			</aside>
+
+			<main class="main">
+				<div class="page">
+					<header class="page-head">
+						<div>
+							<h1 class="page-title">我的作品</h1>
+							<p class="page-sub">共 5 部 · 最近更新 12 月 17 日</p>
+						</div>
+						<div class="works-toolbar">
+							<div class="seg primary" role="group" aria-label="作品展示方式">
+								<button type="button" aria-pressed="true"><svg class="ic ic-sm"><use href="#i-grid" /></svg>卡片</button>
+								<button type="button" aria-pressed="false"><svg class="ic ic-sm"><use href="#i-list" /></svg>列表</button>
+							</div>
+							<button class="btn btn-primary"><svg class="ic"><use href="#i-plus" /></svg>创建作品</button>
+						</div>
+					</header>
+
+					<div class="works-list">
+						<article class="work-row">
+							<a href="#"><span class="cover"><img src="assets/cover-2.png" alt="" /></span></a>
+							<div class="row-main">
+								<div class="row-head">
+									<a class="row-title" href="#">六镇刀笔</a>
+									<span class="badge badge-success"><span class="pulse"></span>章节创作中</span>
+									<span class="badge badge-outline">第 3 版</span>
+								</div>
+								<p class="row-meta">更新于 2026-12-17 20:41 · 六镇之乱前夕，一名军府书佐在边镇与洛阳之间传递密信</p>
+							</div>
+							<div class="row-actions">
+								<a class="action-link" href="#"><svg class="ic ic-sm"><use href="#i-pencil" /></svg>修改书名</a>
+								<a class="action-link" href="#"><svg class="ic ic-sm"><use href="#i-book-image" /></svg>封面设计</a>
+								<a class="row-open" href="#" aria-label="进入创作"><svg class="ic"><use href="#i-chevron-right" /></svg></a>
+							</div>
+						</article>
+						<article class="work-row">
+							<a href="#"><span class="cover"><img src="assets/cover-liangjin.png" alt="" /></span></a>
+							<div class="row-main">
+								<div class="row-head">
+									<a class="row-title" href="#">两晋悲歌</a>
+									<span class="badge badge-warning"><span class="pulse"></span>规划章节</span>
+									<span class="badge badge-outline">第 2 版</span>
+								</div>
+								<p class="row-meta">更新于 2026-12-16 09:12 · 从并州到建康，两晋之交的士族、流民与边将</p>
+							</div>
+							<div class="row-actions">
+								<a class="action-link" href="#"><svg class="ic ic-sm"><use href="#i-pencil" /></svg>修改书名</a>
+								<a class="action-link" href="#"><svg class="ic ic-sm"><use href="#i-book-image" /></svg>封面设计</a>
+								<a class="row-open" href="#" aria-label="进入创作"><svg class="ic"><use href="#i-chevron-right" /></svg></a>
+							</div>
+						</article>
+						<article class="work-row">
+							<a href="#"><span class="cover"><img src="assets/cover-mingchao.png" alt="" /></span></a>
+							<div class="row-main">
+								<div class="row-head">
+									<a class="row-title" href="#">明朝那些事</a>
+									<span class="badge badge-secondary">已完结</span>
+									<span class="badge badge-outline">第 5 版</span>
+								</div>
+								<p class="row-meta">更新于 2026-12-12 16:20 · 从洪武开国到崇祯自缢，以人物命运串起明代二百七十六年</p>
+							</div>
+							<div class="row-actions">
+								<a class="action-link" href="#"><svg class="ic ic-sm"><use href="#i-pencil" /></svg>修改书名</a>
+								<a class="action-link" href="#"><svg class="ic ic-sm"><use href="#i-book-image" /></svg>封面设计</a>
+								<a class="row-open" href="#" aria-label="进入创作"><svg class="ic"><use href="#i-chevron-right" /></svg></a>
+							</div>
+						</article>
+					</div>
+
+					<div class="demo-note">
+						<svg class="ic" style="color: var(--primary)"><use href="#i-panel-left-close" /></svg>
+						<span>原型说明：点击侧栏右上角（或顶部导航右侧）的导航模式按钮，可在「侧栏展开 / 图标栏 / 顶部导航」间手动切换；选择即时生效并记住到本机，窄屏仍使用抽屉菜单。</span>
+					</div>
+				</div>
+			</main>
+		</div>
+
+		<!-- 导航模式切换浮层 -->
+		<div class="mode-pop" id="mode-pop" role="dialog" aria-label="选择导航模式">
+			<div class="mode-pop-head">
+				<strong>导航模式</strong>
+				<span>仅电脑端 · 自动记住</span>
+			</div>
+			<button class="mode-opt" role="menuitemradio" data-mode-opt="sidebar" aria-checked="true">
+				<span class="mode-thumb side"></span>
+				<span class="mode-opt-body">
+					<strong>侧栏展开</strong>
+					<small>完整文字菜单，232 px</small>
+				</span>
+				<svg class="ic check"><use href="#i-check" /></svg>
+			</button>
+			<button class="mode-opt" role="menuitemradio" data-mode-opt="rail" aria-checked="false">
+				<span class="mode-thumb rail"></span>
+				<span class="mode-opt-body">
+					<strong>图标栏</strong>
+					<small>仅图标，为正文让出宽度</small>
+				</span>
+				<svg class="ic check"><use href="#i-check" /></svg>
+			</button>
+			<button class="mode-opt" role="menuitemradio" data-mode-opt="top" aria-checked="false">
+				<span class="mode-thumb top"></span>
+				<span class="mode-opt-body">
+					<strong>顶部导航</strong>
+					<small>横向菜单，释放左右空间</small>
+				</span>
+				<svg class="ic check"><use href="#i-check" /></svg>
+			</button>
+			<p class="mode-pop-foot">选择后立即生效，刷新页面仍保持上次的模式。</p>
+		</div>
+
+		<script>
+			(function () {
+				var params = new URLSearchParams(location.search);
+				var app = document.getElementById('app');
+				var pop = document.getElementById('mode-pop');
+				var railSwitch = document.querySelector('.rail-switch');
+				var options = document.querySelectorAll('[data-mode-opt]');
+				var current = params.get('mode');
+				if (!['sidebar', 'rail', 'top'].includes(current)) {
+					try {
+						current = localStorage.getItem('app-nav-mode') || 'sidebar';
+					} catch (e) {
+						current = 'sidebar';
+					}
+				}
+
+				function applyMode(mode) {
+					app.classList.toggle('rail-mode', mode === 'rail');
+					app.classList.toggle('top-mode', mode === 'top');
+					railSwitch.style.display = mode === 'rail' ? '' : 'none';
+					options.forEach(function (o) {
+						o.setAttribute('aria-checked', String(o.dataset.modeOpt === mode));
+					});
+					try {
+						localStorage.setItem('app-nav-mode', mode);
+					} catch (e) {}
+					current = mode;
+				}
+
+				function openPop(anchor) {
+					if (params.get('noanim') === '1') pop.style.animation = 'none';
+					var r = anchor.getBoundingClientRect();
+					var left = Math.min(r.left, window.innerWidth - 296 - 16);
+					if (r.left < 180) left = Math.max(12, r.left);
+					var top = r.bottom + 8;
+					pop.style.left = Math.max(12, r.left + r.width / 2 - 40) + 'px';
+					pop.style.top = top + 'px';
+					if (r.left + 296 > window.innerWidth) pop.style.left = window.innerWidth - 296 - 16 + 'px';
+					pop.classList.add('open');
+				}
+
+				function closePop() {
+					pop.classList.remove('open');
+				}
+
+				applyMode(current);
+
+				document.querySelectorAll('[data-switch]').forEach(function (btn) {
+					btn.addEventListener('click', function (e) {
+						e.stopPropagation();
+						if (pop.classList.contains('open')) closePop();
+						else openPop(btn);
+					});
+				});
+
+				options.forEach(function (o) {
+					o.addEventListener('click', function () {
+						var mode = o.dataset.modeOpt;
+						applyMode(mode);
+						closePop();
+						history.replaceState(null, '', '?mode=' + mode);
+					});
+				});
+
+				document.addEventListener('click', function (e) {
+					if (!pop.contains(e.target)) closePop();
+				});
+				document.addEventListener('keydown', function (e) {
+					if (e.key === 'Escape') closePop();
+				});
+
+				if (params.get('popover') === '1') {
+					var anchor = current === 'top' ? document.querySelector('.top-switch') : current === 'rail' ? railSwitch : document.querySelector('.side-switch');
+					setTimeout(function () {
+						openPop(anchor);
+					}, 60);
+				}
+			})();
+		</script>
+	</body>
+</html>

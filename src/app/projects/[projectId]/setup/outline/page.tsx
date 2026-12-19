@@ -11,7 +11,7 @@ export default function OutlineStepPage() {
 	const { projectId } = useParams<{ projectId: string }>();
 
 	return (
-		<div className="mx-auto flex w-full max-w-[52rem] flex-col gap-6 px-6 py-6">
+		<div className="mx-auto flex w-full max-w-[60rem] flex-col gap-3.5 px-4 py-6 pb-14 sm:px-[30px] sm:pt-[26px]">
 			<ChapterPlanner projectId={projectId} />
 			<details className="rounded-lg border p-4">
 				<summary className="cursor-pointer text-sm">全书重建、用量预估与生成详情</summary>

@@ -1,0 +1,1004 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>设计稿 · 作品正文创作</title>
+		<link rel="stylesheet" href="styles.css" />
+		<script src="ui.js"></script>
+	</head>
+	<body>
+		<div class="review">
+			<div><span class="dot"></span>设计稿 07 / 作品正文创作 · 生成 / 阅读 / 批量队列</div>
+			<div class="review-links">
+				<a href="index.html">设计稿索引</a>
+				<a href="?view=reading&amp;state=accepted">已接受正文</a>
+				<a href="?view=reading&amp;state=generating&amp;queue=1">生成中 · 队列</a>
+				<a href="?view=reading&amp;state=review">待人工审阅</a>
+				<a href="?view=reading&amp;state=review&amp;dialog=rewrite">改写选区弹窗</a>
+				<a href="?view=reading&amp;state=review&amp;dialog=accept">确认故事状态弹窗</a>
+				<a href="?view=reading&amp;state=interrupted">生成中断</a>
+				<a href="?view=reading&amp;state=accepted&amp;focus=1">专注模式</a>
+				<a href="?view=outline">目录与批量操作</a>
+			</div>
+		</div>
+
+		<div class="app">
+			<aside class="sidebar">
+				<div class="brand-row">
+					<a class="brand" href="#">
+						<span class="seal">史</span>
+						<span class="brand-name">史稿</span>
+					</a>
+					<button class="side-switch" title="切换导航模式" aria-label="切换导航模式">
+						<svg class="ic"><use href="#i-panel-left-close" /></svg>
+					</button>
+				</div>
+				<nav class="nav-list" aria-label="主导航">
+					<a class="nav-item active" href="01-works.html"><svg class="ic"><use href="#i-book" /></svg><span>我的作品</span></a>
+					<a class="nav-item" href="03-corpus.html?view=shelf"><svg class="ic"><use href="#i-library" /></svg><span>史料</span></a>
+					<a class="nav-item" href="#"><svg class="ic"><use href="#i-scroll" /></svg><span>AI 调用日志</span></a>
+				</nav>
+				<a class="nav-item" href="05-settings.html"><svg class="ic"><use href="#i-settings" /></svg><span>设置</span></a>
+				<div class="sidebar-foot">
+					<button class="icon-btn" title="切换浅色/深色" aria-label="切换浅色/深色">
+						<svg class="ic"><use href="#i-sun" /></svg>
+					</button>
+				</div>
+			</aside>
+
+			<main class="main" id="main">
+				<div class="ws-head">
+					<div class="ws-head-top">
+						<div class="ws-id">
+							<span class="cover"><img src="assets/cover-2.png" alt="" /></span>
+							<span class="ws-id-text">
+								<strong>六镇刀笔</strong>
+								<small>第 3 版 · 更新于 2026-12-17 20:41</small>
+							</span>
+						</div>
+						<div class="ws-actions">
+							<a class="btn btn-ghost btn-sm" href="#"><svg class="ic ic-sm"><use href="#i-pencil" /></svg>修改书名</a>
+							<a class="btn btn-ghost btn-sm" href="#"><svg class="ic ic-sm"><use href="#i-book-image" /></svg>封面设计</a>
+							<a class="btn btn-ghost btn-sm" href="#"><svg class="ic ic-sm"><use href="#i-check-circle" /></svg>标记为完结</a>
+							<span class="divider-v"></span>
+							<a class="btn btn-ghost btn-sm" href="01-works.html"><svg class="ic ic-sm"><use href="#i-arrow-left" /></svg>返回我的作品</a>
+						</div>
+					</div>
+					<div class="ws-tabs-row">
+						<nav class="ws-tabs" aria-label="作品步骤导航">
+							<a class="ws-tab" href="04-setup.html?page=scope"><span class="num">01</span>创作设想</a>
+							<a class="ws-tab" href="04-setup.html?page=proposals"><span class="num">02</span>故事构思</a>
+							<a class="ws-tab" href="#"><span class="num">03</span>章节规划</a>
+							<a class="ws-tab active" href="07-writing.html" aria-current="page"><span class="num">04</span>正文创作</a>
+							<a class="ws-tab" href="#"><span class="num">05</span>投稿发布</a>
+						</nav>
+						<div class="ws-materials" aria-label="作品资料">
+							<span class="m-label">资料</span>
+							<a class="ws-mat" href="#"><svg class="ic ic-sm"><use href="#i-folder" /></svg>人物库</a>
+							<a class="ws-mat" href="#"><svg class="ic ic-sm"><use href="#i-route" /></svg>历史事件</a>
+							<a class="ws-mat" href="04-setup.html?page=references"><svg class="ic ic-sm"><use href="#i-scroll" /></svg>参考资料</a>
+							<a class="ws-mat" href="#"><svg class="ic ic-sm"><use href="#i-book" /></svg>人物设定</a>
+						</div>
+					</div>
+				</div>
+
+				<div class="writing-page">
+					<!-- 工具栏：目录与批量操作 / 正文 -->
+					<div class="cw-bar">
+						<div class="seg primary" role="group" aria-label="正文创作视图">
+							<button type="button" data-cw-view="outline" aria-pressed="false"><svg class="ic ic-sm"><use href="#i-list" /></svg>目录与批量操作</button>
+							<button type="button" data-cw-view="reading" aria-pressed="true"><svg class="ic ic-sm"><use href="#i-book" /></svg>正文</button>
+						</div>
+						<div class="cw-tools cw-outline-only" hidden>
+							<span class="divider-v"></span>
+							<button type="button" class="btn btn-ghost btn-sm" title="展开全部章节"><svg class="ic ic-sm"><use href="#i-chevron-down" /></svg>全部展开</button>
+							<button type="button" class="btn btn-ghost btn-sm" title="收起全部章节"><svg class="ic ic-sm"><use href="#i-chevron-up" /></svg>全部折叠</button>
+						</div>
+						<div class="cw-tools cw-reading-only">
+							<span class="divider-v"></span>
+							<button type="button" class="btn btn-ghost btn-sm cw-focus-btn" id="focus-btn" aria-pressed="false" title="隐藏目录与助手，只留正文"><svg class="ic ic-sm"><use href="#i-maximize" /></svg><span id="focus-label">专注模式</span></button>
+							<div class="seg" role="group" aria-label="正文字号">
+								<button type="button" data-cw-font="sm" aria-pressed="false" title="小号正文">小</button>
+								<button type="button" data-cw-font="md" aria-pressed="true" title="中号正文">中</button>
+								<button type="button" data-cw-font="lg" aria-pressed="false" title="大号正文">大</button>
+							</div>
+						</div>
+						<div class="grow"></div>
+						<button type="button" class="btn btn-outline btn-sm"><svg class="ic ic-sm"><use href="#i-download" /></svg>导出全文</button>
+					</div>
+
+					<!-- ======================================================
+					     正文视图
+					     ====================================================== -->
+					<div class="cw-reading" id="cw-reading">
+						<!-- 正文章节目录 -->
+						<aside class="cw-toc" aria-label="正文章节目录">
+							<span class="toc-title">正文目录 · 8 章</span>
+							<nav class="toc-list">
+								<button type="button" class="toc-item" data-ch="01"><span class="num">01</span><span class="t">怀朔风沙</span><span class="dot"></span></button>
+								<button type="button" class="toc-item" data-ch="02"><span class="num">02</span><span class="t">密使南来</span><span class="dot"></span></button>
+								<button type="button" class="toc-item active" data-ch="03"><span class="num">03</span><span class="t">雁门夜雪</span><span class="dot"></span></button>
+								<button type="button" class="toc-item" data-ch="04"><span class="num">04</span><span class="t">河阴密令</span><span class="dot warn"></span></button>
+								<button type="button" class="toc-item" data-ch="05"><span class="num">05</span><span class="t">尔朱进洛</span></button>
+								<button type="button" class="toc-item" data-ch="06"><span class="num">06</span><span class="t">铜驼荆棘</span></button>
+								<button type="button" class="toc-item" data-ch="07"><span class="num">07</span><span class="t">邺城棋局</span></button>
+								<button type="button" class="toc-item" data-ch="08"><span class="num">08</span><span class="t">洛阳残照</span></button>
+							</nav>
+							<span class="toc-foot">绿点：已接受<br />黄点：待审阅 / 生成中</span>
+						</aside>
+
+						<!-- 中列：当前章节 -->
+						<div class="cw-article">
+							<!-- ① 已接受正文（第 03 章） -->
+							<div data-cw-state="accepted">
+								<header class="cw-article-head">
+									<span class="cw-kicker">CHAPTER 03</span>
+									<h1>雁门夜雪</h1>
+									<div class="cw-head-meta">
+										<span>视点 陆昭</span>
+										<span class="sep"></span>
+										<span class="badge badge-success">已接受</span>
+										<span class="sep"></span>
+										<span class="mono">更新于 2026-12-17 20:12</span>
+									</div>
+								</header>
+							</div>
+
+							<!-- ② 生成中（第 04 章） -->
+							<div data-cw-state="generating" hidden>
+								<div class="queue-banner" id="queue-banner" hidden>
+									<svg class="ic ic-sm"><use href="#i-list-checks" /></svg>
+									<strong>批量队列进行中</strong>
+									<span>第 4 / 8 章 · 生成本章中</span>
+									<span class="grow"></span>
+									<span class="mono">草稿完整后自动接受并固化故事状态</span>
+									<button type="button" class="btn btn-ghost btn-xs"><svg class="ic ic-sm"><use href="#i-stop" /></svg>停止队列</button>
+								</div>
+								<header class="cw-article-head" style="margin-top: 12px">
+									<span class="cw-kicker">CHAPTER 04</span>
+									<h1>河阴密令</h1>
+									<div class="cw-head-meta">
+										<span>视点 陆昭</span>
+										<span class="sep"></span>
+										<span class="badge badge-secondary"><span class="pulse"></span>生成中</span>
+										<span class="sep"></span>
+										<span class="mono">已保存 2,148 字符</span>
+									</div>
+								</header>
+							</div>
+
+							<!-- ③ 待人工审阅（第 04 章） -->
+							<div data-cw-state="review" hidden>
+								<header class="cw-article-head">
+									<span class="cw-kicker">CHAPTER 04</span>
+									<h1>河阴密令</h1>
+									<div class="cw-head-meta">
+										<span>视点 陆昭</span>
+										<span class="sep"></span>
+										<span class="badge badge-warning">待人工审阅</span>
+										<span class="sep"></span>
+										<span class="mono">3,842 字</span>
+									</div>
+								</header>
+							</div>
+
+							<!-- ④ 生成中断（第 04 章） -->
+							<div data-cw-state="interrupted" hidden>
+								<header class="cw-article-head">
+									<span class="cw-kicker">CHAPTER 04</span>
+									<h1>河阴密令</h1>
+									<div class="cw-head-meta">
+										<span>视点 陆昭</span>
+										<span class="sep"></span>
+										<span class="badge badge-warning">状态未知</span>
+										<span class="sep"></span>
+										<span class="mono">保留 1,204 字符</span>
+									</div>
+								</header>
+							</div>
+
+							<!-- ============ 状态 ①：已接受正文 ============ -->
+							<div data-cw-state="accepted">
+								<div class="cw-action-row" style="margin-bottom: 16px">
+									<button type="button" class="btn btn-outline btn-sm"><svg class="ic ic-sm"><use href="#i-pencil" /></svg>改写已接受正文</button>
+									<button type="button" class="btn btn-outline btn-sm"><svg class="ic ic-sm"><use href="#i-check-circle" /></svg>编辑故事状态</button>
+									<span class="hint">改写后本章退回待审阅，其后章节标为待复核；已写文本不会被自动重写或删除。</span>
+								</div>
+
+								<!-- 朗读与整章音频 -->
+								<section class="narration" style="margin-bottom: 16px" aria-label="朗读与整章音频">
+									<div class="narr-main">
+										<button type="button" class="icon-btn narr-play" title="朗读正文" aria-label="朗读正文">
+											<svg class="ic fill"><use href="#i-play" /></svg>
+										</button>
+										<span class="narr-title">
+											<strong>朗读正文</strong>
+											<small>系统语音 · 1× · 按段朗读，可暂停续播</small>
+										</span>
+										<div class="narr-controls">
+											<select class="select select-xs" aria-label="朗读语音">
+												<option selected>系统语音</option>
+												<option>千问语音 · 银临</option>
+											</select>
+											<select class="select select-xs" aria-label="朗读倍速">
+												<option>0.75×</option>
+												<option selected>1×</option>
+												<option>1.25×</option>
+												<option>1.5×</option>
+												<option>2×</option>
+											</select>
+										</div>
+									</div>
+									<div class="narr-audio">
+										<span class="audio-chip"><svg class="ic ic-sm"><use href="#i-volume" /></svg>整章音频</span>
+										<div class="audio-player">
+											<button type="button" class="icon-btn audio-play" id="audio-play-btn" aria-label="播放整章音频">
+												<svg class="ic fill"><use href="#i-play" /></svg>
+											</button>
+											<span class="audio-time">02:14</span>
+											<div class="audio-track"><i></i></div>
+											<span class="audio-time">18:32</span>
+										</div>
+										<a class="action-link" href="#"><svg class="ic ic-sm"><use href="#i-download" /></svg>下载</a>
+									</div>
+									<p class="narr-note">整章音频已保存到本地（12.4 MB），与当前正文一致；改写正文后需按当前正文重新生成。</p>
+								</section>
+
+								<!-- 已确认故事状态 -->
+								<section class="state-card" style="margin-bottom: 16px" aria-label="已确认故事状态">
+									<div class="state-head">
+										<h4>已确认故事状态</h4>
+										<span class="ch">第 03 章 雁门夜雪</span>
+										<span class="badge badge-success">已确认</span>
+										<span class="version">输入版本 a1f3c9e2b8d1… · 写作规格 v3 · 2026-12-17 20:12:04</span>
+									</div>
+									<p class="hint">生成下一章时只带入下列「已确认」条目及其版本；前文改写后其状态转为已失效，保留原文供对照，不会静默混入新请求。</p>
+									<details class="state-carried">
+										<summary>带入本章请求的前文状态 · 2 条已确认</summary>
+										<div class="carried-body">
+											<div class="carried-entry">
+												<strong>第 01 章 怀朔风沙</strong><span class="mono">b7d21a9c4e08…</span>
+												<p>人物所在：陆昭在怀朔镇军府当值；韩延年驻雁门。<br />已知与未知：陆昭已知六镇军心不稳，未知朝中动向。</p>
+											</div>
+											<div class="carried-entry">
+												<strong>第 02 章 密使南来</strong><span class="mono">f0c85e1d9a27…</span>
+												<p>关系口径：陆昭受韩延年密令，以驿卒身份南下送信，真实身份仅韩延年知晓。<br />未收束伏笔：那封密信尚未拆封。</p>
+											</div>
+										</div>
+									</details>
+									<div class="state-own">
+										<p><span>本章摘要</span>陆昭冒雪送信至雁门，韩延年识破沿途耳目，把信留在雁门，交给陆昭半枚虎符，命他进京。</p>
+										<p><span>人物所在</span>陆昭：雁门关军营；韩延年：雁门关；驿卒耳目：朔州驿站（未得手）。</p>
+										<p><span>关系口径</span>陆昭与韩延年互信但有保留：韩延年不完全信任陆昭能活着把虎符送到洛阳。</p>
+										<p><span>已知与未知</span>陆昭已知：沿途有人跟踪；未知：跟踪者受谁指使、虎符该交给谁。</p>
+										<p><span>未收束伏笔</span>半枚虎符的去向；雁门驿卒脚上的新靴。</p>
+									</div>
+								</section>
+
+								<!-- 正文 -->
+								<div class="cw-prose" style="margin-bottom: 16px">
+									<p>雪落雁门的时候，陆昭正把最后一封密信缝进羊皮袄的衬里。针脚要细，线要和袄子的原色一样，这是韩延年教他的第一件事。</p>
+									<p>怀朔镇出来的军府书佐，手上本该只有笔，如今却捏着一根羊肠线。他低头咬断线头，听见城楼上传来三更梆子，雪粒子打在窗纸上，沙沙地响。</p>
+									<p>从怀朔到雁门，他走了十一天。沿途驿站的马换了七匹，每一匹都被喂得太饱，跑不快——有人不希望这封信走得太顺。</p>
+									<p>天亮前，他见到了韩延年。老将没有拆信，只把信在烛火上方烤了烤，看火漆上的暗纹慢慢浮起，才低声说：“你路上被人跟了三程。”</p>
+									<p>陆昭心里一沉。他想起在朔州歇脚时，那个总在墙角剥花生的驿卒，想起那人脚上不合时令的新靴。</p>
+									<p>韩延年把信收进袖中，又从怀里摸出半枚虎符，推到他面前：“雁门的耳朵太多，信留在这里，你带这个进京。”窗外的雪不知何时停了，天光从云缝里漏下来，照得虎符上的铜绿一片森然。</p>
+								</div>
+
+								<!-- 本章元信息 -->
+								<details class="cw-meta-panel" style="margin-bottom: 10px">
+									<summary>
+										<svg class="ic ic-sm"><use href="#i-file" /></svg>本章元信息（衔接与核查约束，不属于正文）
+										<svg class="ic ic-sm chev"><use href="#i-chevron-down" /></svg>
+									</summary>
+									<div class="cw-meta-body">
+										<div><strong>事实依据</strong><ul><li>北魏正光五年（524）六镇起事，怀朔镇为六镇之首，雁门为恒州南屏。</li><li>北魏末年地方兵符与驿传稽查并行，边将私相授受兵符为当时一大忌讳。</li></ul></div>
+										<div><strong>虚构说明</strong>陆昭、韩延年及密信、虎符一线为虚构人物与情节，依托怀朔—雁门驿路与北魏末年军政格局展开。</div>
+										<div><strong>待核查问题</strong><ul><li>北魏虎符形制与调兵规制需复核（拟参《魏书·官氏志》）。</li></ul></div>
+										<div><strong>写作规格应用说明</strong>第三人称限知视点（陆昭）；单段不超过五行；对白单次不超过三句；不以现代词汇作叙述。</div>
+										<div><strong>备注</strong>留白与收束：本章不解释虎符用途，留待第 04 章河阴场景。</div>
+									</div>
+								</details>
+								<p class="cw-token-line" style="margin-bottom: 14px">Token：8,412 输入 / 4,203 输出 · 标价估算 ¥0.184 · 用量以控制台为准</p>
+
+								<!-- 重新生成确认 / 归档面板 -->
+								<div class="regen-confirm" id="regen-confirm" hidden style="margin-bottom: 12px">
+									<span>将按当前章纲从头重写第 03 章，消耗百炼额度。旧正文会先归档，可恢复；新稿需重新接受，后续已写章节将标为待复核。</span>
+									<div class="rc-actions">
+										<button type="button" class="btn btn-primary btn-sm"><svg class="ic ic-sm"><use href="#i-refresh" /></svg>确认重新生成</button>
+										<button type="button" class="btn btn-outline btn-sm" id="regen-cancel">取消</button>
+									</div>
+								</div>
+								<div class="backup-panel" id="backup-panel" hidden style="margin-bottom: 12px">
+									<div class="bp-head"><svg class="ic ic-sm"><use href="#i-history" /></svg>最近归档 2026-12-17 19:58 · 3,960 字符</div>
+									<div class="backup-excerpt">雪落雁门关时，陆昭把密信贴身藏好。他没有急着进城，先在山道旁的茶棚坐了半个时辰，看进出的驿马都往哪个方向去。……（上一版正文节选）</div>
+									<label class="checkbox"><input type="checkbox" id="restore-check" /><span>我确认用这一版覆盖本章当前正文；当前正文会先归档，本章及其后章节转为待复核，需要重新接受。</span></label>
+									<div><button type="button" class="btn btn-outline btn-sm" id="restore-btn" disabled><svg class="ic ic-sm"><use href="#i-rotate" /></svg>恢复为当前正文</button></div>
+								</div>
+
+								<div class="cw-foot-actions">
+									<button type="button" class="btn btn-outline btn-sm" id="regen-btn"><svg class="ic ic-sm"><use href="#i-refresh" /></svg>重新生成本章正文</button>
+									<button type="button" class="btn btn-ghost btn-sm" id="backup-btn"><svg class="ic ic-sm"><use href="#i-history" /></svg>查看上一版正文（已归档 1 次）</button>
+									<span class="hint">重新生成会先归档当前正文，可随时恢复。</span>
+								</div>
+
+								<div class="cw-next">
+									<a class="btn btn-primary" href="?view=reading&amp;state=review">进入下一章<svg class="ic ic-sm"><use href="#i-arrow-right" /></svg></a>
+								</div>
+							</div>
+
+							<!-- ============ 状态 ②：生成中 ============ -->
+							<div data-cw-state="generating" hidden>
+								<div class="gen-progress" style="margin-bottom: 16px">
+									<div class="gen-bar"><i></i></div>
+									<div class="gen-line">
+										<span class="live-dot"></span>
+										<span>正在生成 · 已保存 2,148 字符</span>
+										<span class="mono">最近保存 20:43:12</span>
+										<span class="grow"></span>
+										<a href="#">到正文页逐字预览</a>
+									</div>
+								</div>
+								<div class="streaming-body" style="margin-bottom: 14px">
+									<p>河阴的渡口比陆昭想的还要喧闹。浮桥上的木板被车辙压得吱呀作响，南来北往的粮船挤在渡口，船工骂着粗话，把一袋袋粟米卸到岸上。</p>
+									<p>他把虎符贴身收好，混在盐商的车队里过了河。岸边的槐树下，几个披甲的骑卒正盘查行人，为首的队正脸上有一道旧刀疤，问话时眼睛总盯着人的靴子。</p>
+									<p>陆昭低头看了看自己脚上的麻鞋——鞋底磨穿了，露出半截草绳，是副赶路人该有的样子。队正挥挥手，放他过去了。</p>
+									<p>河阴城比渡口安静得多。驿馆所在的巷子两侧，家家户户大门紧闭，门口却都扫得干干净净，像是专程在等什么人来。巷子尽头，一扇木门虚掩着，门内隐约有烛光。陆昭数到第三盏灯，抬手叩了三下。<span class="caret">▌</span></p>
+								</div>
+								<p class="hint">生成过程逐字保存，可离开此页稍后回来；完整落库后进入「待人工审阅」。队列会在本章草稿完整后自动接受并固化故事状态，不完整或状态未知时停止队列。</p>
+							</div>
+
+							<!-- ============ 状态 ③：待人工审阅 ============ -->
+							<div data-cw-state="review" hidden>
+								<div class="cw-callout info" style="margin-bottom: 14px">
+									<svg class="ic ic-sm"><use href="#i-check-circle" /></svg>
+									<span>草稿已完整生成并落库，尚未接受。可直接在下方修改，或选中片段后点击浮出的铅笔改写；核对无误后「保存修改」并「接受本章」，故事状态将固化供下一章沿用。</span>
+								</div>
+
+								<section class="editor-card" style="margin-bottom: 16px" aria-label="草稿编辑">
+									<div class="editor-top">
+										<span class="et-label"><svg class="ic ic-sm"><use href="#i-pencil" /></svg>编辑草稿</span>
+										<span class="badge badge-warning">待人工审阅</span>
+										<div class="et-meta">
+											<span class="mono">3,842 字</span>
+											<span class="sep" style="width: 1px; height: 10px; background: var(--line-strong)"></span>
+											<button type="button" class="btn btn-ghost btn-xs"><svg class="ic ic-sm"><use href="#i-volume" /></svg>朗读草稿</button>
+											<button type="button" class="btn btn-ghost btn-xs"><svg class="ic ic-sm"><use href="#i-refresh" /></svg>重新生成</button>
+										</div>
+									</div>
+									<div class="editor-area">
+										<p>河阴的渡口比陆昭想的还要喧闹。浮桥上的木板被车辙压得吱呀作响，南来北往的粮船挤在渡口，船工骂着粗话，把一袋袋粟米卸到岸上。</p>
+										<p>他把虎符贴身收好，混在盐商的车队里过了河。岸边的槐树下，几个披甲的骑卒正盘查行人，为首的队正脸上有一道旧刀疤，问话时眼睛总盯着人的靴子。</p>
+										<p><mark class="sel-mark">陆昭低头看了看自己脚上的麻鞋——鞋底磨穿了，露出半截草绳，是副赶路人该有的样子。</mark><a class="sel-tool show-tip" href="?view=reading&amp;state=review&amp;dialog=rewrite" title="改写选区" aria-label="改写选区"><svg class="ic"><use href="#i-pencil" /></svg></a>队正挥挥手，放他过去了。</p>
+										<p>河阴城比渡口安静得多。驿馆所在的巷子两侧，家家户户大门紧闭，门口却都扫得干干净净，像是专程在等什么人来。巷子尽头，一扇木门虚掩着，门内隐约有烛光。</p>
+										<p>陆昭在巷口站了片刻，数着更鼓。子时三刻，巷尾的灯笼依次熄了两盏——这是韩延年交代的暗号，意思是屋里的人已经备好了印信。他整了整衣襟，走到门前，抬手叩了三下。门内静了一息，一个压低的声音问：“雁门来的？”陆昭答：“雪停了。”</p>
+									</div>
+									<div class="editor-foot">
+										<button type="button" class="btn btn-outline btn-sm"><svg class="ic ic-sm"><use href="#i-save" /></svg>保存修改</button>
+										<a class="btn btn-primary btn-sm" href="?view=reading&amp;state=review&amp;dialog=accept"><svg class="ic ic-sm"><use href="#i-check" /></svg>接受本章</a>
+										<span class="hint">保存正文后可以确认故事状态；接受后本章状态将被固化，后续章节沿用。</span>
+										<span class="badge badge-outline">未保存修改</span>
+									</div>
+								</section>
+							</div>
+
+							<!-- ============ 状态 ④：生成中断 ============ -->
+							<div data-cw-state="interrupted" hidden>
+								<div class="interrupt-card" style="margin-bottom: 16px">
+									<div class="ic-head">
+										<svg class="ic"><use href="#i-alert" /></svg>
+										<span>第 1 次尝试已中断或未完整返回，保留 1,204 字符。</span>
+									</div>
+									<p>请求可能已产生用量，请先核对百炼请求记录与费用。继续时不会清空正文，会从已保存末尾续写；此前预留费用上限 ¥0.184。</p>
+									<label class="checkbox"><input type="checkbox" /><span>我已核对历史请求与用量，确认继续生成（另一次请求）</span></label>
+									<div class="interrupt-actions">
+										<button type="button" class="btn btn-primary btn-sm"><svg class="ic ic-sm"><use href="#i-rotate" /></svg>从已保存处继续生成</button>
+										<button type="button" class="btn btn-outline btn-sm"><svg class="ic ic-sm"><use href="#i-refresh" /></svg>重新请求本章</button>
+									</div>
+								</div>
+								<div class="cw-prose interrupt-partial" style="margin-bottom: 12px">
+									<p>河阴的渡口比陆昭想的还要喧闹。浮桥上的木板被车辙压得吱呀作响，南来北往的粮船挤在渡口，船工骂着粗话，把一袋袋粟米卸到岸上。</p>
+									<p>他把虎符贴身收好，混在盐商的车队里过了河。岸边的槐树下，几个披甲的骑卒正盘查行人，为首的队正脸上有一道旧刀疤，问话时眼睛总盯着人的靴子。陆昭低头看了看自己脚上的麻鞋——鞋底磨穿了，露出半截草绳，是副赶路人该有的样子。</p>
+									<p>队正挥了挥手，又把他叫住：“站住，——</p>
+								</div>
+								<p class="hint">以上为中断前已落库的正文；继续生成会从末尾续写，不会清空已保存内容。切回「目录与批量操作」也可在章节卡片里处理恢复选项。</p>
+							</div>
+						</div>
+
+						<!-- 右侧创作助手 -->
+						<aside class="cw-assist" id="cw-assist" aria-label="创作助手">
+							<div class="assist-card" data-assist="03">
+								<h2><svg class="ic"><use href="#i-sparkles" /></svg>创作助手</h2>
+								<div class="assist-sec">
+									<strong><svg class="ic"><use href="#i-target" /></svg>本章目标</strong>
+									<p>雪夜雁门，陆昭把密信缝进羊皮袄衬里送抵驻军；韩延年察觉城中已有耳目，改托虎符进京。</p>
+								</div>
+								<div class="assist-sec">
+									<strong><svg class="ic"><use href="#i-clock" /></svg>视角与时间</strong>
+									<p>陆昭 · 524 年冬，雁门关</p>
+								</div>
+								<div class="assist-sec">
+									<strong><svg class="ic"><use href="#i-scroll" /></svg>史料来源</strong>
+									<p><span class="evi-chip">魏书 · 肃宗纪</span><span class="evi-chip">资治通鉴 · 梁纪六</span></p>
+								</div>
+								<div class="assist-sec">
+									<strong><svg class="ic"><use href="#i-route" /></svg>伏笔与承接</strong>
+									<p>半枚虎符 · 寒夜托付</p>
+									<p>“雁门的耳朵太多，信留在这里，你带这个进京。”</p>
+								</div>
+								<div class="assist-sep"></div>
+								<div class="assist-links">
+									<a href="#"><svg class="ic ic-sm"><use href="#i-folder" /></svg>人物与关系</a>
+									<a href="04-setup.html?page=proposals"><svg class="ic ic-sm"><use href="#i-route" /></svg>调整章节规划</a>
+								</div>
+							</div>
+
+							<div class="assist-card" data-assist="04" hidden>
+								<h2><svg class="ic"><use href="#i-sparkles" /></svg>创作助手</h2>
+								<div class="assist-sec">
+									<strong><svg class="ic"><use href="#i-target" /></svg>本章目标</strong>
+									<p>陆昭携虎符混入盐商车队渡河，在河阴会盟前夜找到接应人，把虎符送进河阴城驿馆。</p>
+								</div>
+								<div class="assist-sec">
+									<strong><svg class="ic"><use href="#i-clock" /></svg>视角与时间</strong>
+									<p>陆昭 · 528 年秋，河阴</p>
+								</div>
+								<div class="assist-sec">
+									<strong><svg class="ic"><use href="#i-scroll" /></svg>史料来源</strong>
+									<p><span class="evi-chip">资治通鉴 · 梁纪八</span><span class="evi-chip">魏书 · 庄帝纪</span></p>
+								</div>
+								<div class="assist-sec">
+									<strong><svg class="ic"><use href="#i-route" /></svg>伏笔与承接</strong>
+									<p>半枚虎符 · 河阴暗号 · 熄两盏灯笼</p>
+									<p>承接上章：“雁门的耳朵太多，信留在这里，你带这个进京。”</p>
+								</div>
+								<div class="assist-sep"></div>
+								<div class="assist-links">
+									<a href="#"><svg class="ic ic-sm"><use href="#i-folder" /></svg>人物与关系</a>
+									<a href="04-setup.html?page=proposals"><svg class="ic ic-sm"><use href="#i-route" /></svg>调整章节规划</a>
+								</div>
+							</div>
+						</aside>
+					</div>
+
+					<!-- ======================================================
+					     目录与批量操作视图
+					     ====================================================== -->
+					<div class="cw-outline" id="cw-outline" hidden>
+						<div class="approval-strip ok" id="approval-ok">
+							<span class="ap-main"><svg class="ic ic-sm"><use href="#i-check-circle" /></svg>写作方案与资料外发已确认</span>
+							<span>第 3 版 · 2026-12-17 20:41 · 已核对章节规划与引用</span>
+							<span class="grow"></span>
+							<a href="?view=outline&amp;approval=pending">重新核对</a>
+						</div>
+
+						<div class="approval-strip pending" id="approval-pending" hidden>
+							<div class="ap-row">
+								<span class="ap-main"><svg class="ic ic-sm"><use href="#i-alert" /></svg>写作方案与资料外发未确认</span>
+								<span class="grow"></span>
+								<a href="#">查看规划</a>
+							</div>
+							<p class="ap-text">生成前请核对章节规划与史料。点击生成会使用百炼额度。</p>
+							<div class="ap-row">
+								<label class="checkbox"><input type="checkbox" /><span>已核对当前方案与引用，同意将写作所需的章节、人物及史料发送至百炼</span></label>
+								<button type="button" class="btn btn-primary btn-sm">确认写作方案与资料外发</button>
+							</div>
+						</div>
+
+						<!-- 批量队列 -->
+						<section class="cw-card card-pad-sm queue-card" aria-label="批量队列">
+							<div class="queue-head">
+								<h3><svg class="ic"><use href="#i-list-checks" /></svg>批量队列</h3>
+								<span class="desc">已选 4 章（可入队 4 章）· 按目录顺序逐章生成，每章仍是一次独立请求</span>
+								<div class="ghost-links">
+									<button type="button" class="ghost-link">全选</button>
+									<button type="button" class="ghost-link">全选可入队</button>
+									<button type="button" class="ghost-link">全选有正文</button>
+									<button type="button" class="ghost-link">清空选择</button>
+								</div>
+							</div>
+							<label class="checkbox"><input type="checkbox" checked /><span>我确认队列在每章草稿完整后立即自动接受该章并固化故事状态；草稿不完整或状态未知的章节会停止队列，不跳过也不重发。</span></label>
+							<div class="queue-actions">
+								<button type="button" class="btn btn-primary btn-sm" id="queue-run-btn"><svg class="ic ic-sm"><use href="#i-list-checks" /></svg>批量生成并自动接受</button>
+								<span class="hint">队列按目录顺序逐章执行，可随时停止；已接受的章节不会重复入队。</span>
+							</div>
+						</section>
+
+						<!-- 剧情调整后的重新生成 -->
+						<section class="cw-card card-pad-sm regen-card" aria-label="剧情调整后的重新生成">
+							<div class="regen-head">
+								<h3><svg class="ic"><use href="#i-refresh" /></svg>剧情调整后的重新生成</h3>
+								<span class="desc">章纲设定与正文都支持全部重生成或按所选章节重生成；两类调用都严格一次一章，不合并生成。</span>
+							</div>
+							<div class="regen-grid">
+								<div class="regen-box">
+									<h4><svg class="ic"><use href="#i-file" /></svg>章纲重生成</h4>
+									<p>章纲重生成只重写所选章节的设定（时间、情节节点、史料依据、章末钩子），其余章节原样保留；结果先进入待保存草稿，逐章审阅后由「保存章节目录」产生新版本。</p>
+									<label class="checkbox"><input type="checkbox" /><span>我确认把已核定的史料片段发送到百炼，并按章重写所选章节的章纲设定。</span></label>
+									<div class="regen-actions">
+										<button type="button" class="btn btn-outline btn-sm" disabled><svg class="ic ic-sm"><use href="#i-refresh" /></svg>重生成全部 8 章章纲</button>
+										<button type="button" class="btn btn-outline btn-sm" disabled><svg class="ic ic-sm"><use href="#i-refresh" /></svg>重生成所选 4 章章纲</button>
+									</div>
+								</div>
+								<div class="regen-box">
+									<h4><svg class="ic"><use href="#i-book" /></svg>正文重生成</h4>
+									<p>正文重生成逐章覆盖本章正文，覆盖前旧正文自动归档、可在章节卡片里查看并恢复为上一版；还没有正文的章节按普通生成补齐。重生成会把其后章节标为待复核，因此必须自前往后逐章推进。</p>
+									<label class="checkbox"><input type="checkbox" /><span>我确认用新正文覆盖所选章节的已保存正文（覆盖前归档，可恢复），并知悉其后章节会转为待复核。</span></label>
+									<label class="checkbox"><input type="checkbox" /><span>我确认每章正文完整后立即自动接受并固化故事状态，队列继续下一章；不勾选时队列在第一章重生成后停下，等人工审阅接受。</span></label>
+									<div class="regen-actions">
+										<button type="button" class="btn btn-outline btn-sm" disabled><svg class="ic ic-sm"><use href="#i-refresh" /></svg>重生成全部章节正文</button>
+										<button type="button" class="btn btn-outline btn-sm" disabled><svg class="ic ic-sm"><use href="#i-refresh" /></svg>重生成所选 4 章正文</button>
+									</div>
+								</div>
+							</div>
+						</section>
+
+						<!-- 跨章伏笔 -->
+						<section class="cw-card card-pad-sm threads-card" aria-label="跨章伏笔">
+							<div class="threads-head">
+								<h3><svg class="ic"><use href="#i-route" /></svg>跨章伏笔</h3>
+								<span class="desc">2 条 · 随章节规划一并保存</span>
+								<button type="button" class="btn btn-outline btn-sm"><svg class="ic ic-sm"><use href="#i-plus" /></svg>添加伏笔</button>
+							</div>
+							<details class="thread-row">
+								<summary><strong>半枚虎符</strong><span>计划推进：第 04 章 河阴密令、第 05 章 尔朱进洛</span><span class="t-state">已埋设 · 推进 1/2</span></summary>
+							</details>
+							<details class="thread-row">
+								<summary><strong>点验名册上被抹去的三个名字</strong><span>计划埋设：第 05 章 尔朱进洛</span><span class="t-state">待埋设 · 推进 0/2</span></summary>
+							</details>
+						</section>
+
+						<!-- 章节列表 -->
+						<div class="cw-chapter-list" style="display: flex; flex-direction: column; gap: 8px">
+							<article class="ch-card">
+								<div class="ch-head">
+									<input type="checkbox" class="ch-check" aria-label="选择第 01 章" />
+									<button type="button" class="ch-chev" aria-label="展开第 01 章" aria-expanded="false"><svg class="ic ic-sm"><use href="#i-chevron-down" /></svg></button>
+									<span class="ch-num">01</span>
+									<input class="ch-title" value="怀朔风沙" aria-label="第 01 章标题" />
+									<span class="badge badge-success">已接受</span>
+									<div class="ch-order">
+										<button type="button" class="ch-icon" title="上移" disabled><svg class="ic ic-sm"><use href="#i-arrow-up" /></svg></button>
+										<button type="button" class="ch-icon" title="在下方插入章节"><svg class="ic ic-sm"><use href="#i-plus" /></svg></button>
+										<button type="button" class="ch-icon" title="下移"><svg class="ic ic-sm"><use href="#i-arrow-down" /></svg></button>
+										<button type="button" class="ch-icon" title="删除章节"><svg class="ic ic-sm"><use href="#i-trash" /></svg></button>
+									</div>
+								</div>
+							</article>
+
+							<article class="ch-card">
+								<div class="ch-head">
+									<input type="checkbox" class="ch-check" aria-label="选择第 02 章" />
+									<button type="button" class="ch-chev" aria-label="展开第 02 章" aria-expanded="false"><svg class="ic ic-sm"><use href="#i-chevron-down" /></svg></button>
+									<span class="ch-num">02</span>
+									<input class="ch-title" value="密使南来" aria-label="第 02 章标题" />
+									<span class="badge badge-success">已接受</span>
+									<div class="ch-order">
+										<button type="button" class="ch-icon" title="上移"><svg class="ic ic-sm"><use href="#i-arrow-up" /></svg></button>
+										<button type="button" class="ch-icon" title="在下方插入章节"><svg class="ic ic-sm"><use href="#i-plus" /></svg></button>
+										<button type="button" class="ch-icon" title="下移"><svg class="ic ic-sm"><use href="#i-arrow-down" /></svg></button>
+										<button type="button" class="ch-icon" title="删除章节"><svg class="ic ic-sm"><use href="#i-trash" /></svg></button>
+									</div>
+								</div>
+							</article>
+
+							<article class="ch-card">
+								<div class="ch-head">
+									<input type="checkbox" class="ch-check" aria-label="选择第 03 章" />
+									<button type="button" class="ch-chev" aria-label="展开第 03 章" aria-expanded="false"><svg class="ic ic-sm"><use href="#i-chevron-down" /></svg></button>
+									<span class="ch-num">03</span>
+									<input class="ch-title" value="雁门夜雪" aria-label="第 03 章标题" />
+									<span class="badge badge-success">已接受</span>
+									<div class="ch-order">
+										<button type="button" class="ch-icon" title="上移"><svg class="ic ic-sm"><use href="#i-arrow-up" /></svg></button>
+										<button type="button" class="ch-icon" title="在下方插入章节"><svg class="ic ic-sm"><use href="#i-plus" /></svg></button>
+										<button type="button" class="ch-icon" title="下移"><svg class="ic ic-sm"><use href="#i-arrow-down" /></svg></button>
+										<button type="button" class="ch-icon" title="删除章节"><svg class="ic ic-sm"><use href="#i-trash" /></svg></button>
+									</div>
+								</div>
+							</article>
+
+							<article class="ch-card">
+								<div class="ch-head">
+									<input type="checkbox" class="ch-check" aria-label="选择第 04 章" />
+									<button type="button" class="ch-chev" aria-label="展开第 04 章" aria-expanded="false"><svg class="ic ic-sm"><use href="#i-chevron-down" /></svg></button>
+									<span class="ch-num">04</span>
+									<input class="ch-title" value="河阴密令" aria-label="第 04 章标题" />
+									<span class="badge badge-success">已接受</span>
+									<a class="action-link" href="?view=reading&amp;state=accepted" style="font-size: 11.5px">查看正文<svg class="ic ic-sm"><use href="#i-arrow-right" /></svg></a>
+									<div class="ch-order">
+										<button type="button" class="ch-icon" title="上移"><svg class="ic ic-sm"><use href="#i-arrow-up" /></svg></button>
+										<button type="button" class="ch-icon" title="在下方插入章节"><svg class="ic ic-sm"><use href="#i-plus" /></svg></button>
+										<button type="button" class="ch-icon" title="下移"><svg class="ic ic-sm"><use href="#i-arrow-down" /></svg></button>
+										<button type="button" class="ch-icon" title="删除章节"><svg class="ic ic-sm"><use href="#i-trash" /></svg></button>
+									</div>
+								</div>
+							</article>
+
+							<!-- 第 05 章：展开的待生成章节 -->
+							<article class="ch-card active open">
+								<div class="ch-head">
+									<input type="checkbox" class="ch-check" checked aria-label="选择第 05 章" />
+									<button type="button" class="ch-chev" aria-label="收起第 05 章" aria-expanded="true"><svg class="ic ic-sm"><use href="#i-chevron-down" /></svg></button>
+									<span class="ch-num">05</span>
+									<input class="ch-title" value="尔朱进洛" aria-label="第 05 章标题" />
+									<span class="badge badge-outline">待生成</span>
+									<div class="ch-order">
+										<button type="button" class="ch-icon" title="上移"><svg class="ic ic-sm"><use href="#i-arrow-up" /></svg></button>
+										<button type="button" class="ch-icon" title="在下方插入章节"><svg class="ic ic-sm"><use href="#i-plus" /></svg></button>
+										<button type="button" class="ch-icon" title="下移"><svg class="ic ic-sm"><use href="#i-arrow-down" /></svg></button>
+										<button type="button" class="ch-icon" title="删除章节"><svg class="ic ic-sm"><use href="#i-trash" /></svg></button>
+									</div>
+								</div>
+								<div class="ch-body">
+									<div class="ch-grid">
+										<label class="field"><span class="label">视点人物</span><input class="input input-sm" value="陆昭" /></label>
+										<label class="field"><span class="label">时间设定</span><input class="input input-sm" value="528 年夏，晋阳" /></label>
+										<label class="field"><span class="label">史料编号</span><input class="input input-sm" value="E-0151、E-0156" /></label>
+									</div>
+									<label class="field">
+										<span class="label">本章叙事任务与梗概</span>
+										<textarea class="textarea textarea-sm2" rows="2">陆昭随流民北上晋阳，在尔朱荣大营外辨认出怀朔旧部的旗号，要把半枚虎符交到可信的人手里。</textarea>
+									</label>
+									<label class="field">
+										<span class="label">情节节点（每行一项）</span>
+										<textarea class="textarea textarea-sm2" rows="4">陆昭混入流民队伍，沿途结识失去军籍的怀朔旧卒
+晋阳城外，尔朱荣正在点验六镇降户
+陆昭发现点验名册上被抹去的三个名字
+虎符交到贺拔岳旧部赵贵手中，换来一句“洛阳要变天了”</textarea>
+									</label>
+									<label class="field">
+										<span class="label">章末钩子</span>
+										<textarea class="textarea textarea-sm2" rows="2">赵贵把虎符按在桌上：“进洛阳的路，我替你铺；进了城，就没人能保你。”</textarea>
+									</label>
+									<p class="ch-estimate">单章费用上限估算 ¥0.184</p>
+									<div class="ch-foot">
+										<button type="button" class="btn btn-primary btn-sm" data-requires-approval><svg class="ic ic-sm"><use href="#i-sparkles" /></svg>生成本章</button>
+										<span class="hint">生成前请确认写作方案；单章生成同样消耗百炼额度，完整落库后进入「待人工审阅」。</span>
+									</div>
+								</div>
+							</article>
+
+							<!-- 第 06 章：已选入队 -->
+							<article class="ch-card">
+								<div class="ch-head">
+									<input type="checkbox" class="ch-check" checked aria-label="选择第 06 章" />
+									<button type="button" class="ch-chev" aria-label="展开第 06 章" aria-expanded="false"><svg class="ic ic-sm"><use href="#i-chevron-down" /></svg></button>
+									<span class="ch-num">06</span>
+									<input class="ch-title" value="铜驼荆棘" aria-label="第 06 章标题" />
+									<span class="badge badge-outline">待生成</span>
+									<div class="ch-order">
+										<button type="button" class="ch-icon" title="上移"><svg class="ic ic-sm"><use href="#i-arrow-up" /></svg></button>
+										<button type="button" class="ch-icon" title="在下方插入章节"><svg class="ic ic-sm"><use href="#i-plus" /></svg></button>
+										<button type="button" class="ch-icon" title="下移"><svg class="ic ic-sm"><use href="#i-arrow-down" /></svg></button>
+										<button type="button" class="ch-icon" title="删除章节"><svg class="ic ic-sm"><use href="#i-trash" /></svg></button>
+									</div>
+								</div>
+							</article>
+
+							<article class="ch-card">
+								<div class="ch-head">
+									<input type="checkbox" class="ch-check" checked aria-label="选择第 07 章" />
+									<button type="button" class="ch-chev" aria-label="展开第 07 章" aria-expanded="false"><svg class="ic ic-sm"><use href="#i-chevron-down" /></svg></button>
+									<span class="ch-num">07</span>
+									<input class="ch-title" value="邺城棋局" aria-label="第 07 章标题" />
+									<span class="badge badge-outline">待生成</span>
+									<div class="ch-order">
+										<button type="button" class="ch-icon" title="上移"><svg class="ic ic-sm"><use href="#i-arrow-up" /></svg></button>
+										<button type="button" class="ch-icon" title="在下方插入章节"><svg class="ic ic-sm"><use href="#i-plus" /></svg></button>
+										<button type="button" class="ch-icon" title="下移"><svg class="ic ic-sm"><use href="#i-arrow-down" /></svg></button>
+										<button type="button" class="ch-icon" title="删除章节"><svg class="ic ic-sm"><use href="#i-trash" /></svg></button>
+									</div>
+								</div>
+							</article>
+
+							<article class="ch-card">
+								<div class="ch-head">
+									<input type="checkbox" class="ch-check" checked aria-label="选择第 08 章" />
+									<button type="button" class="ch-chev" aria-label="展开第 08 章" aria-expanded="false"><svg class="ic ic-sm"><use href="#i-chevron-down" /></svg></button>
+									<span class="ch-num">08</span>
+									<input class="ch-title" value="洛阳残照" aria-label="第 08 章标题" />
+									<span class="badge badge-outline">待生成</span>
+									<div class="ch-order">
+										<button type="button" class="ch-icon" title="上移"><svg class="ic ic-sm"><use href="#i-arrow-up" /></svg></button>
+										<button type="button" class="ch-icon" title="在下方插入章节"><svg class="ic ic-sm"><use href="#i-plus" /></svg></button>
+										<button type="button" class="ch-icon" title="下移"><svg class="ic ic-sm"><use href="#i-arrow-down" /></svg></button>
+										<button type="button" class="ch-icon" title="删除章节"><svg class="ic ic-sm"><use href="#i-trash" /></svg></button>
+									</div>
+								</div>
+							</article>
+						</div>
+
+						<!-- 底部：添加章节 / AI 续设 -->
+						<div class="cw-outline-foot">
+							<button type="button" class="btn btn-outline btn-sm"><svg class="ic ic-sm"><use href="#i-plus" /></svg>添加章节</button>
+							<label class="checkbox"><input type="checkbox" id="ai-next-check" /><span>我确认将已核定史料片段发送到百炼，基于上一章的钩子、情节与史料生成下一章设定</span></label>
+							<button type="button" class="btn btn-primary btn-sm" id="ai-next-btn" disabled><svg class="ic ic-sm"><use href="#i-wand" /></svg>AI 续设下一章</button>
+						</div>
+					</div>
+				</div>
+			</main>
+		</div>
+
+		<!-- ============ 弹窗：改写选区 ============ -->
+		<div class="modal-scrim" id="modal-rewrite" hidden>
+			<div class="modal" role="dialog" aria-modal="true" aria-label="改写选区">
+				<div class="modal-head">
+					<div>
+						<h3>改写选区</h3>
+						<p>河阴密令 · 保存后替换正文中的原选区。</p>
+					</div>
+					<button type="button" class="icon-btn modal-close" aria-label="关闭" title="关闭"><svg class="ic ic-sm"><use href="#i-x" /></svg></button>
+				</div>
+				<div class="modal-body">
+					<label class="field">
+						<span class="label">选区内容</span>
+						<textarea class="textarea textarea-sm" rows="3">陆昭低头看了看自己脚上的麻鞋——鞋底磨穿了，露出半截草绳，是副赶路人该有的样子。</textarea>
+					</label>
+					<label class="field">
+						<span class="label">AI 改写要求</span>
+						<textarea class="textarea textarea-sm" rows="2" placeholder="例如：缩短对白，保留现有线索。">动作更利落，保留“草绳”这个细节，不要直接点明身份。</textarea>
+					</label>
+					<details class="constraints">
+						<summary>查看 AI 改写约束</summary>
+						<dl>
+							<dt>全局约束</dt>
+							<dd>不改动选区以外的任何文字；保持第三人称限知视点，不出现现代词汇。</dd>
+							<dt>本章约束</dt>
+							<dd>不新增人物与地名；不提前揭露虎符去向。</dd>
+							<dt>作者要求</dt>
+							<dd>动作更利落，保留“草绳”这个细节，不要直接点明身份。</dd>
+						</dl>
+					</details>
+					<p class="hint">改写只作用于选区，不会改动其余正文；保存后本章退回待审阅，并需重新保存正文。</p>
+				</div>
+				<div class="modal-foot">
+					<button type="button" class="btn btn-soft btn-sm foot-left"><svg class="ic ic-sm"><use href="#i-wand" /></svg>AI 重新生成</button>
+					<button type="button" class="btn btn-outline btn-sm modal-close">取消</button>
+					<button type="button" class="btn btn-primary btn-sm">保存并替换选区</button>
+				</div>
+			</div>
+		</div>
+
+		<!-- ============ 弹窗：确认本章故事状态 ============ -->
+		<div class="modal-scrim" id="modal-accept" hidden>
+			<div class="modal" role="dialog" aria-modal="true" aria-label="确认本章故事状态">
+				<div class="modal-head">
+					<div>
+						<h3>确认本章故事状态</h3>
+						<p>部分内容根据正文和章纲预填，请核对。可直接确认或修改后确认，后续章节将沿用这些内容。</p>
+					</div>
+					<button type="button" class="icon-btn modal-close" aria-label="关闭" title="关闭"><svg class="ic ic-sm"><use href="#i-x" /></svg></button>
+				</div>
+				<div class="modal-body">
+					<label class="field">
+						<span class="label">本章摘要</span>
+						<textarea class="textarea textarea-md" rows="3">陆昭携虎符混入盐商车队渡河，进入河阴城，循着熄灯暗号找到驿馆巷尾的木门，与接应人对上口令。</textarea>
+					</label>
+					<p class="hint">以下各项每行一条，可留空。</p>
+					<div class="bucket-grid">
+						<label class="field">
+							<span class="label">人物所在</span>
+							<textarea class="textarea textarea-sm" rows="3">陆昭：河阴城驿馆巷内
+韩延年：雁门（未出场）</textarea>
+						</label>
+						<label class="field">
+							<span class="label">关系口径</span>
+							<textarea class="textarea textarea-sm" rows="3">陆昭奉韩延年之命送虎符进京，身份尚未对河阴方面完全坦白。</textarea>
+						</label>
+						<label class="field">
+							<span class="label">已知与未知</span>
+							<textarea class="textarea textarea-sm" rows="3">陆昭已知：河阴有人接应，暗号为熄两盏灯笼。
+未知：接应人身份，尔朱荣是否知情。</textarea>
+						</label>
+						<label class="field">
+							<span class="label">未收束伏笔</span>
+							<textarea class="textarea textarea-sm" rows="3">虎符最终交给谁尚未揭晓。
+点验名册上被抹去的三个名字尚未出现。</textarea>
+						</label>
+					</div>
+					<fieldset class="plain-fieldset">
+						<legend>正文已落实的伏笔</legend>
+						<label class="checkbox"><input type="checkbox" checked /><span>第 03 章 雁门夜雪 · 半枚虎符</span></label>
+						<label class="checkbox"><input type="checkbox" checked /><span>第 03 章 雁门夜雪 · 雁门驿卒的新靴</span></label>
+					</fieldset>
+				</div>
+				<div class="modal-foot">
+					<button type="button" class="btn btn-outline btn-sm modal-close">取消</button>
+					<button type="button" class="btn btn-primary btn-sm"><svg class="ic ic-sm"><use href="#i-check" /></svg>确认并接受本章</button>
+				</div>
+			</div>
+		</div>
+
+		<script>
+			(function () {
+				var params = new URLSearchParams(location.search);
+				var STATES = ['accepted', 'generating', 'review', 'interrupted'];
+				var dialog = params.get('dialog');
+				if (dialog !== 'rewrite' && dialog !== 'accept') dialog = null;
+				var view = params.get('view') === 'outline' && !dialog ? 'outline' : 'reading';
+				var state = params.get('state');
+				if (STATES.indexOf(state) === -1) state = 'accepted';
+				if (dialog) state = 'review';
+
+				var outlineEl = document.getElementById('cw-outline');
+				var readingEl = document.getElementById('cw-reading');
+				var viewBtns = document.querySelectorAll('[data-cw-view]');
+				var outlineOnly = document.querySelectorAll('.cw-outline-only');
+				var readingOnly = document.querySelectorAll('.cw-reading-only');
+				var stateBlocks = document.querySelectorAll('[data-cw-state]');
+				var tocItems = document.querySelectorAll('.toc-item');
+				var assistCards = document.querySelectorAll('[data-assist]');
+
+				function setView(next) {
+					view = next;
+					outlineEl.hidden = view !== 'outline';
+					readingEl.hidden = view !== 'reading';
+					outlineOnly.forEach(function (el) {
+						el.hidden = view !== 'outline';
+					});
+					readingOnly.forEach(function (el) {
+						el.hidden = view !== 'reading';
+					});
+					viewBtns.forEach(function (b) {
+						b.setAttribute('aria-pressed', String(b.dataset.cwView === view));
+					});
+				}
+
+				function setState(next) {
+					state = next;
+					stateBlocks.forEach(function (b) {
+						b.hidden = b.dataset.cwState !== state;
+					});
+					var activeCh = state === 'accepted' ? '03' : '04';
+					tocItems.forEach(function (t) {
+						t.classList.toggle('active', t.dataset.ch === activeCh);
+					});
+					assistCards.forEach(function (a) {
+						a.hidden = a.dataset.assist !== activeCh;
+					});
+				}
+
+				viewBtns.forEach(function (b) {
+					b.addEventListener('click', function () {
+						setView(b.dataset.cwView);
+						history.replaceState(null, '', '?view=' + b.dataset.cwView);
+					});
+				});
+
+				/* 专注模式 */
+				var focusBtn = document.getElementById('focus-btn');
+				var focusLabel = document.getElementById('focus-label');
+				var focusIcon = focusBtn.querySelector('use');
+				function setFocus(on) {
+					readingEl.classList.toggle('focus-mode', on);
+					focusBtn.setAttribute('aria-pressed', String(on));
+					focusLabel.textContent = on ? '退出专注' : '专注模式';
+					focusIcon.setAttribute('href', on ? '#i-minimize' : '#i-maximize');
+				}
+				focusBtn.addEventListener('click', function () {
+					setFocus(focusBtn.getAttribute('aria-pressed') !== 'true');
+				});
+
+				/* 字号 */
+				var fontMap = { sm: '15px', md: '17px', lg: '19px' };
+				function applyFont(level) {
+					var size = fontMap[level];
+					document.querySelectorAll('#cw-reading .cw-prose, #cw-reading .streaming-body, #cw-reading .editor-area p').forEach(function (el) {
+						el.style.fontSize = size;
+					});
+					document.querySelectorAll('[data-cw-font]').forEach(function (b) {
+						b.setAttribute('aria-pressed', String(b.dataset.cwFont === level));
+					});
+				}
+				document.querySelectorAll('[data-cw-font]').forEach(function (b) {
+					b.addEventListener('click', function () {
+						applyFont(b.dataset.cwFont);
+					});
+				});
+
+				/* 目录点击：03 ⇄ 已接受，04 ⇄ 待审阅 */
+				tocItems.forEach(function (t) {
+					t.addEventListener('click', function () {
+						var ch = t.dataset.ch;
+						if (ch === '03') location.search = '?view=reading&state=accepted';
+						else if (ch === '04') location.search = '?view=reading&state=review';
+					});
+				});
+
+				/* 重新生成确认 / 归档 / 恢复 */
+				var regenBtn = document.getElementById('regen-btn');
+				var regenConfirm = document.getElementById('regen-confirm');
+				var regenCancel = document.getElementById('regen-cancel');
+				regenBtn.addEventListener('click', function () {
+					regenConfirm.hidden = !regenConfirm.hidden;
+				});
+				regenCancel.addEventListener('click', function () {
+					regenConfirm.hidden = true;
+				});
+				var backupBtn = document.getElementById('backup-btn');
+				var backupPanel = document.getElementById('backup-panel');
+				backupBtn.addEventListener('click', function () {
+					backupPanel.hidden = !backupPanel.hidden;
+				});
+				var restoreCheck = document.getElementById('restore-check');
+				var restoreBtn = document.getElementById('restore-btn');
+				restoreCheck.addEventListener('change', function () {
+					restoreBtn.disabled = !restoreCheck.checked;
+				});
+
+				/* 朗读音频播放按钮切换 */
+				var audioBtn = document.getElementById('audio-play-btn');
+				if (audioBtn) {
+					audioBtn.addEventListener('click', function () {
+						var playing = audioBtn.getAttribute('aria-pressed') === 'true';
+						audioBtn.setAttribute('aria-pressed', String(!playing));
+						audioBtn.querySelector('use').setAttribute('href', playing ? '#i-play' : '#i-pause');
+					});
+				}
+
+				/* 章节卡片折叠 */
+				document.querySelectorAll('.ch-chev').forEach(function (btn) {
+					btn.addEventListener('click', function () {
+						var card = btn.closest('.ch-card');
+						var body = card.querySelector('.ch-body');
+						if (!body) return;
+						body.hidden = !body.hidden;
+						card.classList.toggle('open', !body.hidden);
+						btn.setAttribute('aria-expanded', String(!body.hidden));
+					});
+				});
+
+				/* AI 续设下一章 */
+				var nextCheck = document.getElementById('ai-next-check');
+				var nextBtn = document.getElementById('ai-next-btn');
+				nextCheck.addEventListener('change', function () {
+					nextBtn.disabled = !nextCheck.checked;
+				});
+
+				/* 弹窗 */
+				var scrims = { rewrite: document.getElementById('modal-rewrite'), accept: document.getElementById('modal-accept') };
+				function openDialog(name) {
+					Object.keys(scrims).forEach(function (k) {
+						scrims[k].hidden = k !== name;
+					});
+				}
+				function closeDialogs() {
+					Object.keys(scrims).forEach(function (k) {
+						scrims[k].hidden = true;
+					});
+				}
+				document.querySelectorAll('.modal-close').forEach(function (b) {
+					b.addEventListener('click', closeDialogs);
+				});
+				Object.keys(scrims).forEach(function (k) {
+					scrims[k].addEventListener('click', function (e) {
+						if (e.target === scrims[k]) closeDialogs();
+					});
+				});
+				document.addEventListener('keydown', function (e) {
+					if (e.key === 'Escape') closeDialogs();
+				});
+
+				/* 初始状态 */
+				if (params.get('queue') === '1') {
+					var qb = document.getElementById('queue-banner');
+					if (qb) qb.hidden = false;
+				}
+				if (params.get('approval') === 'pending') {
+					document.getElementById('approval-ok').hidden = true;
+					document.getElementById('approval-pending').hidden = false;
+					document.getElementById('queue-run-btn').disabled = true;
+					document.querySelectorAll('[data-requires-approval]').forEach(function (b) {
+						b.disabled = true;
+					});
+				}
+				setView(view);
+				setState(state);
+				if (params.get('focus') === '1') setFocus(true);
+				if (dialog) openDialog(dialog);
+			})();
+		</script>
+	</body>
+</html>

@@ -175,7 +175,7 @@ export function HistoryTimeline({
 	}
 
 	return (
-		<div className="min-w-0 rounded-lg border bg-card text-xs" aria-label="中国历史时间线">
+		<div className="min-w-0 text-xs" aria-label="中国历史时间线">
 			<div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 					<h2 className="text-sm font-semibold">中国历史时间线</h2>

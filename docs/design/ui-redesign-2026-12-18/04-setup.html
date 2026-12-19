@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>设计稿 · 作品 setup 全流程</title>
+		<link rel="stylesheet" href="styles.css" />
+		<script src="ui.js"></script>
+	</head>
+	<body>
+		<div class="review">
+			<div><span class="dot"></span>设计稿 04 / 作品 setup · 步骤 tab 与上传组件</div>
+			<div class="review-links">
+				<a href="index.html">设计稿索引</a>
+				<a href="?page=scope">01 创作设想</a>
+				<a href="?page=proposals">02 故事构思</a>
+				<a href="?page=references">参考资料</a>
+			</div>
+		</div>
+
+		<div class="app">
+			<aside class="sidebar">
+				<div class="brand-row">
+					<a class="brand" href="#">
+						<span class="seal">史</span>
+						<span class="brand-name">史稿</span>
+					</a>
+					<button class="side-switch" title="切换导航模式" aria-label="切换导航模式">
+						<svg class="ic"><use href="#i-panel-left-close" /></svg>
+					</button>
+				</div>
+				<nav class="nav-list" aria-label="主导航">
+					<a class="nav-item active" href="#"><svg class="ic"><use href="#i-book" /></svg><span>我的作品</span></a>
+					<a class="nav-item" href="#"><svg class="ic"><use href="#i-library" /></svg><span>史料</span></a>
+					<a class="nav-item" href="#"><svg class="ic"><use href="#i-scroll" /></svg><span>AI 调用日志</span></a>
+				</nav>
+				<a class="nav-item" href="#"><svg class="ic"><use href="#i-settings" /></svg><span>设置</span></a>
+				<div class="sidebar-foot">
+					<button class="icon-btn" title="切换浅色/深色" aria-label="切换浅色/深色">
+						<svg class="ic"><use href="#i-sun" /></svg>
+					</button>
+				</div>
+			</aside>
+
+			<main class="main" id="main">
+				<div class="ws-head">
+					<div class="ws-head-top">
+						<div class="ws-id">
+							<span class="cover"><img src="assets/cover-2.png" alt="" /></span>
+							<span class="ws-id-text">
+								<strong>六镇刀笔</strong>
+								<small>第 3 版 · 更新于 2026-12-17 20:41</small>
+							</span>
+						</div>
+						<div class="ws-actions">
+							<a class="btn btn-ghost btn-sm" href="#"><svg class="ic ic-sm"><use href="#i-pencil" /></svg>修改书名</a>
+							<a class="btn btn-ghost btn-sm" href="#"><svg class="ic ic-sm"><use href="#i-book-image" /></svg>封面设计</a>
+							<a class="btn btn-ghost btn-sm" href="#"><svg class="ic ic-sm"><use href="#i-check-circle" /></svg>标记为完结</a>
+							<span class="divider-v"></span>
+							<a class="btn btn-ghost btn-sm" href="#"><svg class="ic ic-sm"><use href="#i-arrow-left" /></svg>返回我的作品</a>
+						</div>
+					</div>
+					<div class="ws-tabs-row">
+						<nav class="ws-tabs" aria-label="作品步骤导航">
+							<a class="ws-tab active" href="?page=scope" data-page="scope"><span class="num">01</span>创作设想</a>
+							<a class="ws-tab" href="?page=proposals" data-page="proposals"><span class="num">02</span>故事构思</a>
+							<a class="ws-tab" href="#"><span class="num">03</span>章节规划</a>
+							<a class="ws-tab" href="07-writing.html"><span class="num">04</span>正文创作</a>
+							<a class="ws-tab" href="#"><span class="num">05</span>投稿发布</a>
+						</nav>
+						<div class="ws-materials" aria-label="作品资料">
+							<span class="m-label">资料</span>
+							<a class="ws-mat" href="#"><svg class="ic ic-sm"><use href="#i-folder" /></svg>人物库</a>
+							<a class="ws-mat" href="#"><svg class="ic ic-sm"><use href="#i-route" /></svg>历史事件</a>
+							<a class="ws-mat" href="?page=references" data-page="references"><svg class="ic ic-sm"><use href="#i-scroll" /></svg>参考资料</a>
+							<a class="ws-mat" href="#"><svg class="ic ic-sm"><use href="#i-book" /></svg>人物设定</a>
+						</div>
+					</div>
+				</div>
+
+				<!-- ================= 01 创作设想 ================= -->
+				<div class="setup-body" id="page-scope">
+					<header class="step-head">
+						<div>
+							<h2>创作设想</h2>
+							<p>先确定想写的故事和年代范围，AI 会基于此给出三个故事方向。</p>
+						</div>
+						<span class="badge badge-outline">步骤 01 / 05</span>
+					</header>
+
+					<div class="step-stack">
+						<section class="section-card">
+							<div class="section-head">
+								<h3><svg class="ic ic-sm"><use href="#i-zap" /></svg>创作方式</h3>
+								<small>决定下一步是直接生成方向，还是由你自主规划</small>
+							</div>
+							<div class="scope-mode-row">
+								<div class="seg primary" role="group" aria-label="创作方式">
+									<button type="button" aria-pressed="true">快速创作</button>
+									<button type="button" aria-pressed="false">自主规划</button>
+								</div>
+								<p class="hint">快速创作：保存后由 AI 生成三个故事方向。自主规划：先自行查看史料、人物库，再进入章节规划。</p>
+							</div>
+						</section>
+
+						<section class="section-card">
+							<div class="section-head">
+								<h3><svg class="ic ic-sm"><use href="#i-pencil" /></svg>想写的故事</h3>
+								<small>可选 · 不填则按年代与史料自动取材</small>
+							</div>
+							<label class="field">
+								<textarea class="textarea scope-textarea" id="idea-input" maxlength="2000" placeholder="写一句话即可：谁、在什么年代、经历什么。">六镇之乱前夕，一名军府书佐在边镇与洛阳之间传递密信，卷进尔朱荣与北魏朝廷的角力。</textarea>
+							</label>
+							<div class="counter-line">
+								<span>不必写大纲，后续可以在「故事构思」里调整方向。</span>
+								<span class="counter"><span id="idea-count">39</span> / 2000</span>
+							</div>
+						</section>
+
+						<section class="section-card">
+							<div class="section-head">
+								<h3><svg class="ic ic-sm"><use href="#i-clock" /></svg>历史范围</h3>
+								<small>起止年份决定古籍语料的取材窗口</small>
+							</div>
+							<div class="two-col">
+								<label class="field">
+									<span class="label">起始年份</span>
+									<span class="input-wrap">
+										<input class="input" type="text" value="523" inputmode="numeric" />
+										<span class="input-affix">年</span>
+									</span>
+								</label>
+								<label class="field">
+									<span class="label">结束年份</span>
+									<span class="input-wrap">
+										<input class="input" type="text" value="530" inputmode="numeric" />
+										<span class="input-affix">年</span>
+									</span>
+								</label>
+							</div>
+
+							<details class="timeline-panel" open style="margin-top: 12px">
+								<summary>
+									<svg class="ic ic-sm"><use href="#i-clock" /></svg>
+									按历史时期选年 · 地域与参考资料
+									<svg class="ic ic-sm chev"><use href="#i-chevron-down" /></svg>
+								</summary>
+								<div class="timeline-inner">
+									<div>
+										<div class="era-band">
+											<button type="button" class="era-seg" style="flex: 5">先秦</button>
+											<button type="button" class="era-seg" style="flex: 5">秦汉</button>
+											<button type="button" class="era-seg" style="flex: 7">魏晋</button>
+											<button type="button" class="era-seg active" style="flex: 8">南北朝</button>
+											<button type="button" class="era-seg" style="flex: 10">隋唐</button>
+											<button type="button" class="era-seg" style="flex: 12">宋辽金元</button>
+											<button type="button" class="era-seg" style="flex: 8">明清</button>
+										</div>
+										<div class="era-scale" style="margin-top: 5px">
+											<span>前 221</span>
+											<span>220</span>
+											<span>589</span>
+											<span>960</span>
+											<span>1368</span>
+											<span>1912</span>
+										</div>
+									</div>
+									<div class="range-note">
+										<svg class="ic ic-sm" style="color: var(--primary)"><use href="#i-check-circle" /></svg>
+										已选范围
+										<span class="selected-years">523 — 530</span>
+										<span>北朝 · 北魏末年 · 六镇之乱</span>
+									</div>
+									<div class="two-col">
+										<label class="field">
+											<span class="label">地域与政权 <small>可选</small></span>
+											<input class="input" type="text" value="北魏 · 六镇 · 洛阳" placeholder="如：北魏、六镇、洛阳" />
+										</label>
+										<div class="field">
+											<span class="label">相关入口</span>
+											<div style="display: flex; flex-wrap: wrap; gap: 6px">
+												<a class="btn btn-outline btn-sm" href="?page=references" data-page="references"><svg class="ic ic-sm"><use href="#i-scroll" /></svg>参考小说与史料</a>
+												<a class="btn btn-outline btn-sm" href="#"><svg class="ic ic-sm"><use href="#i-folder" /></svg>人物库</a>
+												<a class="btn btn-outline btn-sm" href="#"><svg class="ic ic-sm"><use href="#i-route" /></svg>历史事件</a>
+											</div>
+										</div>
+									</div>
+								</div>
+							</details>
+						</section>
+
+						<section class="section-card">
+							<div class="section-head">
+								<h3><svg class="ic ic-sm"><use href="#i-file" /></svg>篇幅</h3>
+								<small>用于估算章节数量与每章取材量</small>
+							</div>
+							<div class="two-col">
+								<label class="field">
+									<span class="label">创作类型</span>
+									<select class="select">
+										<option selected>历史小说</option>
+										<option>历史散文</option>
+										<option>历史剧本</option>
+									</select>
+								</label>
+								<label class="field">
+									<span class="label">预计章数</span>
+									<span class="input-wrap">
+										<input class="input" type="text" value="40" inputmode="numeric" />
+										<span class="input-affix">章</span>
+									</span>
+								</label>
+							</div>
+						</section>
+
+						<div class="step-foot">
+							<p class="hint">保存后进入「故事构思」，年代和想法可随时回来修改。</p>
+							<button class="btn btn-primary btn-lg" data-page="proposals">
+								开始构思故事
+								<svg class="ic"><use href="#i-arrow-right" /></svg>
+							</button>
+						</div>
+					</div>
+				</div>
+
+				<!-- ================= 02 故事构思 ================= -->
+				<div class="setup-body" id="page-proposals" hidden>
+					<header class="step-head">
+						<div>
+							<h2>选择故事方向</h2>
+							<p>AI 基于创作设想与史料给出三个方向；选定一个后继续细化人物与章节。</p>
+						</div>
+						<span class="badge badge-success"><span class="pulse"></span>已采用：边镇密信</span>
+					</header>
+
+					<div class="step-stack">
+						<section class="section-card">
+							<div class="section-head">
+								<h3><svg class="ic ic-sm"><use href="#i-sparkles" /></svg>构思提示与写作风格</h3>
+								<small>提示越具体，生成的方向越贴近预期</small>
+							</div>
+							<label class="field">
+								<span class="label">构思提示</span>
+								<textarea class="textarea" style="min-height: 84px" placeholder="希望故事聚焦什么人物、冲突、节奏或视角？">写一个小人物在边镇与洛阳之间传递密信的故事，节奏克制，重细节与制度压迫感。</textarea>
+							</label>
+
+							<div class="style-box" style="margin-top: 12px">
+								<div class="style-row">
+									<label class="field">
+										<span class="label">参考小说 <small>可选 · 借鉴其语言风格与章节节奏</small></span>
+										<select class="select">
+											<option>不指定参考风格</option>
+											<option selected>两京十五日.txt（已上传）</option>
+											<option>大明王朝1566（已登记）</option>
+											<option>琅琊榜（已登记）</option>
+										</select>
+									</label>
+									<button type="button" class="btn btn-outline btn-sm" style="height: 34px">
+										<svg class="ic ic-sm"><use href="#i-sparkles" /></svg>应用风格提示
+									</button>
+									<button type="button" class="btn btn-ghost btn-sm" style="height: 34px" disabled>
+										<svg class="ic ic-sm"><use href="#i-undo" /></svg>撤销修改
+									</button>
+								</div>
+
+								<label class="dropzone compact" id="style-dropzone">
+									<span class="dz-icon"><svg class="ic"><use href="#i-upload" /></svg></span>
+									<span class="dz-copy">
+										<strong>上传参考小说：拖拽文件到此处，或 <em>点击选择文件</em></strong>
+										<span class="dz-meta">
+											<span class="fmt-chip">TXT</span>
+											<span class="fmt-chip">Markdown</span>
+											<span class="fmt-chip">MOBI</span>
+											<span>未加密 · 不超过 32 MB · 仅提取风格，不复制原文</span>
+										</span>
+									</span>
+								</label>
+
+								<div class="file-chip">
+									<span class="file-ic"><svg class="ic"><use href="#i-file" /></svg></span>
+									<span class="file-meta">
+										<strong>两京十五日.txt</strong>
+										<small>2.6 MB · 已提取语言风格与章节节奏</small>
+									</span>
+									<button type="button" class="x" aria-label="移除文件" title="移除文件">
+										<svg class="ic ic-sm"><use href="#i-x" /></svg>
+									</button>
+								</div>
+
+								<div class="two-col">
+									<label class="field">
+										<span class="label">语言风格提示 <small><span data-counter="style-lang">42</span> / 600</small></span>
+										<textarea class="textarea" style="min-height: 78px" data-max="600">白描为主，短句推进；对话克制，少用感叹；以器物、文书、天气细节呈现时代质感。</textarea>
+									</label>
+									<label class="field">
+										<span class="label">章节设计提示 <small><span data-counter="style-chapter">36</span> / 600</small></span>
+										<textarea class="textarea" style="min-height: 78px" data-max="600">每章 2500–3500 字，章末留钩子；大事件前以日常场景铺垫，避免连续两章写同一场景。</textarea>
+									</label>
+								</div>
+							</div>
+
+							<div class="step-foot" style="margin-top: 12px">
+								<label class="checkbox">
+									<input type="checkbox" checked />
+									<span>允许调用 AI 辅助构思（会把提示与相关史料摘要发送给模型）</span>
+								</label>
+								<span class="grow"></span>
+								<button type="button" class="btn btn-ghost btn-sm"><svg class="ic ic-sm"><use href="#i-check" /></svg>保存提示</button>
+								<button type="button" class="btn btn-outline btn-sm"><svg class="ic ic-sm"><use href="#i-sparkles" /></svg>AI 辅助构思</button>
+							</div>
+						</section>
+
+						<section class="section-card">
+							<div class="section-head">
+								<h3><svg class="ic ic-sm"><use href="#i-route" /></svg>三个故事方向</h3>
+								<small>点击「采用此方向」选定；已采用的方向可继续细化</small>
+							</div>
+
+							<div class="direction-grid">
+								<article class="direction-card" data-dir="1">
+									<div class="dir-top">
+										<span>方向 01 · 正史推演</span>
+									</div>
+									<h4>六镇烽烟</h4>
+									<p class="viewpoint">视角：军府书佐 · 第三人称限知</p>
+									<p class="line">从六镇基层军府的文书流转写起，跟随一封被截留的密信，呈现北魏朝廷与边镇之间逐渐失控的信任。</p>
+									<button type="button" class="btn btn-outline btn-sm" data-choose-dir>采用此方向</button>
+								</article>
+								<article class="direction-card selected" data-dir="2">
+									<div class="dir-top">
+										<span>方向 02 · 小人物切入</span>
+										<span class="badge badge-success" data-chosen-badge>已采用</span>
+									</div>
+									<h4>边镇密信</h4>
+									<p class="viewpoint">视角：军府书佐 · 双线并进</p>
+									<p class="line">一边是怀朔镇的风雪与粮饷账册，一边是洛阳城中的朝议与人事调动，两封信把小人物的命运推向尔朱荣入洛。</p>
+									<button type="button" class="btn btn-primary btn-sm" data-choose-dir>已采用</button>
+								</article>
+								<article class="direction-card" data-dir="3">
+									<div class="dir-top">
+										<span>方向 03 · 群像叙事</span>
+									</div>
+									<h4>洛阳风起</h4>
+									<p class="viewpoint">视角：多视角群像 · 书佐 / 镇将 / 御史</p>
+									<p class="line">以三个身份各异的人物轮流叙述河阴之变前的两年，用同一桩粮饷旧案勾连边镇与朝堂。</p>
+									<button type="button" class="btn btn-outline btn-sm" data-choose-dir>采用此方向</button>
+								</article>
+							</div>
+
+							<details class="timeline-panel" style="margin-top: 12px">
+								<summary>
+									<svg class="ic ic-sm"><use href="#i-route" /></svg>
+									自拟故事方向 · 混合已有方向或自行描述
+									<svg class="ic ic-sm chev"><use href="#i-chevron-down" /></svg>
+								</summary>
+								<div class="timeline-inner">
+									<div class="two-col">
+										<label class="field">
+											<span class="label">人物视角</span>
+											<select class="select">
+												<option>军府书佐（第三人称限知）</option>
+												<option>边镇镇将</option>
+												<option>洛阳御史</option>
+											</select>
+										</label>
+										<label class="field">
+											<span class="label">主线来源</span>
+											<select class="select">
+												<option>方向 02 · 边镇密信</option>
+												<option>方向 01 · 六镇烽烟</option>
+												<option>方向 03 · 洛阳风起</option>
+											</select>
+										</label>
+									</div>
+									<label class="field">
+										<span class="label">补充描述 <small>可选</small></span>
+										<textarea class="textarea" style="min-height: 70px" placeholder="例如：希望加入一位洛阳书商作为情报中转，结尾停在河阴之变前夜。"></textarea>
+									</label>
+									<div>
+										<button type="button" class="btn btn-outline btn-sm"><svg class="ic ic-sm"><use href="#i-sparkles" /></svg>采用自拟故事</button>
+									</div>
+								</div>
+							</details>
+						</section>
+
+						<div class="step-foot">
+							<p class="hint">已采用方向「边镇密信」。接下来在「03 章节规划」中细化事件与章节目录。</p>
+							<button class="btn btn-primary btn-lg">
+								进入章节规划
+								<svg class="ic"><use href="#i-arrow-right" /></svg>
+							</button>
+						</div>
+					</div>
+				</div>
+
+				<!-- ================= 参考资料 ================= -->
+				<div class="setup-body" id="page-references" hidden>
+					<header class="step-head">
+						<div>
+							<h2>参考资料</h2>
+							<p>管理本项目的古籍语料与补充资料；固定后的古籍会用于构思与写作取材。</p>
+						</div>
+						<span class="badge badge-outline">步骤 01 的资料准备</span>
+					</header>
+
+					<div class="step-stack">
+						<section class="section-card">
+							<div class="corpus-status">
+								<span class="corpus-icon"><svg class="ic"><use href="#i-library" /></svg></span>
+								<div class="corpus-copy">
+									<strong>
+										本机古籍语料
+										<span class="badge badge-success"><span class="pulse"></span>已固定到本项目</span>
+									</strong>
+									<div class="stat-chips">
+										<span class="stat-chip">已固定<b>3</b>部</span>
+										<span class="stat-chip"><b>514</b>卷</span>
+										<span class="stat-chip">人物索引<b>26,555</b>条</span>
+									</div>
+									<div class="overlap-line">
+										<svg class="ic ic-sm" style="color: var(--success)"><use href="#i-check-circle" /></svg>
+										与当前时间阶段重叠：
+										<span class="name">《魏书》《北史》《资治通鉴》</span>
+									</div>
+								</div>
+								<button type="button" class="btn btn-outline btn-sm">
+									<svg class="ic ic-sm"><use href="#i-refresh" /></svg>重新固定到本项目
+								</button>
+							</div>
+							<div class="upload-list" style="margin-top: 14px">
+								<div class="upload-item">
+									<span class="kind history">古籍</span>
+									<span class="title">《魏书》</span>
+									<span class="size">120 卷</span>
+								</div>
+								<div class="upload-item">
+									<span class="kind history">古籍</span>
+									<span class="title">《北史》</span>
+									<span class="size">100 卷</span>
+								</div>
+								<div class="upload-item">
+									<span class="kind history">古籍</span>
+									<span class="title">《资治通鉴》</span>
+									<span class="size">294 卷</span>
+								</div>
+							</div>
+						</section>
+
+						<section class="section-card">
+							<div class="section-head">
+								<h3><svg class="ic ic-sm"><use href="#i-upload" /></svg>补充资料（本机上传）</h3>
+								<small>导入后仅当前作品可用</small>
+							</div>
+
+							<div class="upload-type-row">
+								<span class="label" style="font-size: 12px">资料类型</span>
+								<div class="seg primary" role="group" aria-label="资料类型">
+									<button type="button" aria-pressed="false" data-upload-kind="reference">参考小说</button>
+									<button type="button" aria-pressed="true" data-upload-kind="history">历史资料</button>
+								</div>
+								<span class="hint" id="upload-kind-hint">作为史料补充，用于事件与制度细节核对</span>
+							</div>
+
+							<label class="dropzone" id="ref-dropzone">
+								<span class="dz-icon"><svg class="ic"><use href="#i-upload" /></svg></span>
+								<strong>拖拽文件到此处，或 <em>点击选择文件</em></strong>
+								<span class="dz-meta">
+									<span class="fmt-chip">TXT</span>
+									<span class="fmt-chip">Markdown</span>
+									<span class="fmt-chip">MOBI</span>
+									<span>未加密 · 单个文件不超过 32 MB</span>
+								</span>
+							</label>
+
+							<div class="file-chip" id="ref-file-chip" style="margin-top: 10px">
+								<span class="file-ic"><svg class="ic"><use href="#i-file" /></svg></span>
+								<span class="file-meta">
+									<strong>大明会典·兵部节选.txt</strong>
+									<small>2.4 MB · 待导入</small>
+								</span>
+								<button type="button" class="x" id="ref-file-clear" aria-label="移除已选文件" title="移除已选文件">
+									<svg class="ic ic-sm"><use href="#i-x" /></svg>
+								</button>
+							</div>
+
+							<div class="upload-actions">
+								<button type="button" class="btn btn-primary" id="ref-upload-btn">
+									<svg class="ic"><use href="#i-upload" /></svg>导入资料
+								</button>
+								<a class="btn btn-ghost btn-sm" href="?page=proposals" data-page="proposals">去故事构思中选择参考小说风格 →</a>
+							</div>
+						</section>
+
+						<section class="section-card">
+							<div class="section-head">
+								<h3><svg class="ic ic-sm"><use href="#i-folder" /></svg>已上传资料</h3>
+								<small>3 份 · 共 2.9 MB</small>
+							</div>
+							<div class="upload-list">
+								<div class="upload-item">
+									<span class="kind history">史料</span>
+									<span class="title">《魏书·肃宗纪》节选.txt</span>
+									<span class="size">184 KB</span>
+									<button type="button" class="x" aria-label="删除" title="删除">
+										<svg class="ic ic-sm"><use href="#i-x" /></svg>
+									</button>
+								</div>
+								<div class="upload-item">
+									<span class="kind reference">参考</span>
+									<span class="title">两京十五日.txt</span>
+									<span class="size">2.6 MB</span>
+									<button type="button" class="x" aria-label="删除" title="删除">
+										<svg class="ic ic-sm"><use href="#i-x" /></svg>
+									</button>
+								</div>
+								<div class="upload-item">
+									<span class="kind history">史料</span>
+									<span class="title">北魏六镇考.md</span>
+									<span class="size">96 KB</span>
+									<button type="button" class="x" aria-label="删除" title="删除">
+										<svg class="ic ic-sm"><use href="#i-x" /></svg>
+									</button>
+								</div>
+							</div>
+						</section>
+					</div>
+				</div>
+			</main>
+		</div>
+
+		<script>
+			(function () {
+				var params = new URLSearchParams(location.search);
+				var pages = { scope: 'page-scope', proposals: 'page-proposals', references: 'page-references' };
+				var current = params.get('page');
+				if (!pages[current]) current = 'scope';
+
+				function setPage(page) {
+					current = page;
+					Object.keys(pages).forEach(function (key) {
+						document.getElementById(pages[key]).hidden = key !== page;
+					});
+					document.querySelectorAll('.ws-tab[data-page]').forEach(function (t) {
+						t.classList.toggle('active', t.dataset.page === page);
+					});
+					document.querySelectorAll('.ws-mat[data-page]').forEach(function (m) {
+						m.classList.toggle('active', m.dataset.page === page);
+					});
+					document.getElementById('main').scrollTo({ top: 0 });
+				}
+
+				document.addEventListener('click', function (e) {
+					var target = e.target.closest('[data-page]');
+					if (!target) return;
+					e.preventDefault();
+					setPage(target.dataset.page);
+					history.replaceState(null, '', '?page=' + target.dataset.page);
+				});
+
+				// 想法字数
+				var idea = document.getElementById('idea-input');
+				var ideaCount = document.getElementById('idea-count');
+				if (idea) {
+					var updateIdea = function () {
+						ideaCount.textContent = idea.value.length;
+					};
+					idea.addEventListener('input', updateIdea);
+					updateIdea();
+				}
+
+				// 风格提示字数
+				document.querySelectorAll('textarea[data-max]').forEach(function (ta) {
+					var update = function () {
+						var label = ta.closest('.field').querySelector('[data-counter]');
+						if (label) label.textContent = ta.value.length;
+					};
+					ta.addEventListener('input', update);
+					update();
+				});
+
+				// 故事方向选择
+				document.querySelectorAll('[data-choose-dir]').forEach(function (btn) {
+					btn.addEventListener('click', function () {
+						var card = btn.closest('.direction-card');
+						document.querySelectorAll('.direction-card').forEach(function (c) {
+							var isTarget = c === card;
+							c.classList.toggle('selected', isTarget);
+							var b = c.querySelector('[data-choose-dir]');
+							b.textContent = isTarget ? '已采用' : '采用此方向';
+							b.classList.toggle('btn-primary', isTarget);
+							b.classList.toggle('btn-outline', !isTarget);
+							var badge = c.querySelector('[data-chosen-badge]');
+							if (isTarget && !badge) {
+								badge = document.createElement('span');
+								badge.className = 'badge badge-success';
+								badge.setAttribute('data-chosen-badge', '');
+								badge.textContent = '已采用';
+								c.querySelector('.dir-top').appendChild(badge);
+							} else if (!isTarget && badge) {
+								badge.remove();
+							}
+						});
+					});
+				});
+
+				// 上传类型切换
+				var kindHints = {
+					reference: '作为参考小说，用于借鉴语言风格与章节节奏',
+					history: '作为史料补充，用于事件与制度细节核对'
+				};
+				document.querySelectorAll('[data-upload-kind]').forEach(function (b) {
+					b.addEventListener('click', function () {
+						document.querySelectorAll('[data-upload-kind]').forEach(function (o) {
+							o.setAttribute('aria-pressed', String(o === b));
+						});
+						document.getElementById('upload-kind-hint').textContent = kindHints[b.dataset.uploadKind];
+					});
+				});
+
+				// 上传演示：选择文件 → 移除
+				var dropzone = document.getElementById('ref-dropzone');
+				var chip = document.getElementById('ref-file-chip');
+				var clear = document.getElementById('ref-file-clear');
+				if (dropzone) {
+					dropzone.addEventListener('click', function () {
+						dropzone.classList.add('drag');
+						chip.hidden = false;
+						setTimeout(function () {
+							dropzone.classList.remove('drag');
+						}, 450);
+					});
+					clear.addEventListener('click', function (e) {
+						e.preventDefault();
+						chip.hidden = true;
+					});
+				}
+
+				// 风格上传演示
+				var styleDrop = document.getElementById('style-dropzone');
+				if (styleDrop) {
+					styleDrop.addEventListener('click', function () {
+						styleDrop.classList.add('drag');
+						setTimeout(function () {
+							styleDrop.classList.remove('drag');
+						}, 450);
+					});
+				}
+
+				setPage(current);
+			})();
+		</script>
+	</body>
+</html>

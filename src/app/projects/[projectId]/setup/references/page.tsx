@@ -7,7 +7,7 @@ export default function ReferencesStepPage() {
 	const { projectId } = useParams<{ projectId: string }>();
 
 	return (
-		<div className="mx-auto w-full max-w-[52rem] px-6 py-6">
+		<div className="mx-auto w-full max-w-[60rem] px-4 py-6 pb-14 sm:px-[30px] sm:pt-[26px]">
 			<DocumentImport projectId={projectId} onImported={() => undefined} />
 		</div>
 	);

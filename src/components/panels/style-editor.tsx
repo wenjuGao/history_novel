@@ -1,17 +1,29 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { FileText, Sparkles, Undo2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
 import type { StyleChoice } from "@/lib/reference-spec"
 
 type Option = { source: string; title: string }
+
+function FmtChip({ children }: { children: string }) {
+	return (
+		<span className="inline-flex h-[19px] items-center rounded-[4px] bg-surface px-1.5 font-mono text-[9.5px] tracking-[0.04em] text-muted-foreground ring-1 ring-border ring-inset">
+			{children}
+		</span>
+	)
+}
+
 export function StyleEditor({ projectId, onDirty }: { projectId: string; onDirty: (dirty: boolean) => void }) {
 	const url = "/api/projects/" + projectId + "/references"
 	const [options, setOptions] = useState<Option[]>([])
 	const [value, setValue] = useState<StyleChoice>()
 	const [saved, setSaved] = useState<StyleChoice>()
 	const [busy, setBusy] = useState(false)
+	const [drag, setDrag] = useState(false)
 	const [feedback, setFeedback] = useState("")
 	const dirty = JSON.stringify(value) !== JSON.stringify(saved)
 	useEffect(() => {
@@ -74,27 +86,79 @@ export function StyleEditor({ projectId, onDirty }: { projectId: string; onDirty
 			setBusy(false)
 		}
 	}
+	const selectedTitle = value?.source
+		? options.find((option) => option.source === value.source)?.title ?? value.source.replace(/^upload:/, "")
+		: ""
+
 	return (
-		<fieldset disabled={busy || !value} className="grid gap-2 text-sm">
-			<div className="flex flex-wrap items-center gap-3">
-				<label>
-					参考小说（可选）{" "}
-					<select
-						aria-label="参考小说"
-						className="max-w-full rounded border bg-background p-2"
-						value={value?.source ?? ""}
-						onChange={(e) => void change(e.target.value)}
+		<fieldset disabled={busy || !value} className="flex flex-col gap-3">
+			<div className="flex flex-col gap-3 rounded-[10px] border border-border bg-surface p-3.5 px-4">
+				<div className="flex flex-wrap items-end gap-2.5">
+					<label className="flex min-w-[220px] flex-1 flex-col gap-1.5">
+						<span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+							参考小说 <small className="font-normal text-muted-foreground/80">可选 · 借鉴其语言风格与章节节奏</small>
+						</span>
+						<select
+							aria-label="参考小说"
+							className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+							value={value?.source ?? ""}
+							onChange={(e) => void change(e.target.value)}
+						>
+							<option value="">不使用参考小说</option>
+							{options.map((o) => (
+								<option key={o.source} value={o.source}>
+									{o.title}
+								</option>
+							))}
+						</select>
+					</label>
+					<Button type="button" variant="outline" size="sm" className="h-[34px]" disabled={!dirty || busy} onClick={() => value && void change()}>
+						<Sparkles size={13} aria-hidden="true" />{value?.source ? "应用风格提示" : "取消参考风格"}
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						className="h-[34px] text-muted-foreground"
+						disabled={!dirty || busy}
+						onClick={() => {
+							setValue(saved)
+							setFeedback("")
+						}}
 					>
-						<option value="">不使用参考小说</option>
-						{options.map((o) => (
-							<option key={o.source} value={o.source}>
-								{o.title}
-							</option>
-						))}
-					</select>
-				</label>
-				<label className="cursor-pointer text-xs underline focus-within:ring">
-					上传参考小说
+						<Undo2 size={13} aria-hidden="true" />撤销修改
+					</Button>
+				</div>
+
+				<label
+					onDragOver={(event) => {
+						event.preventDefault()
+						setDrag(true)
+					}}
+					onDragLeave={() => setDrag(false)}
+					onDrop={(event) => {
+						event.preventDefault()
+						setDrag(false)
+						const file = event.dataTransfer.files?.[0]
+						if (file) void change(undefined, file)
+					}}
+					className={cn(
+						"flex cursor-pointer items-center gap-3 rounded-[10px] border-[1.5px] border-dashed px-3.5 py-3 text-left transition-[border-color,background]",
+						drag ? "border-primary bg-primary/10" : "border-[var(--line-strong)] bg-card/60 hover:border-primary hover:bg-primary/5",
+					)}
+				>
+					<span className="grid size-[34px] shrink-0 place-items-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/25 ring-inset">
+						<Upload size={15} aria-hidden="true" />
+					</span>
+					<span className="flex min-w-0 flex-col gap-0.5">
+						<strong className="text-[12.5px] font-semibold text-foreground">
+							上传参考小说：拖拽文件到此处，或 <em className="font-normal text-primary underline underline-offset-[3px]">点击选择文件</em>
+						</strong>
+						<span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+							<FmtChip>TXT</FmtChip><FmtChip>Markdown</FmtChip><FmtChip>MOBI</FmtChip>
+							<span>未加密 · 不超过 32 MB · 仅提取风格，不复制原文</span>
+						</span>
+					</span>
 					<input
 						type="file"
 						className="sr-only"
@@ -106,44 +170,52 @@ export function StyleEditor({ projectId, onDirty }: { projectId: string; onDirty
 						}}
 					/>
 				</label>
-				<span className="text-xs text-muted-foreground">{busy ? "正在处理…" : !value ? (feedback || "正在读取参考资料…") : "TXT、Markdown 或未加密 MOBI，最多 32 MB"}</span>
-			</div>
-			{value?.source && (
-				<>
-					<p className="text-xs text-muted-foreground">
-						{value.source.startsWith("upload:") ? "根据前 15 万字的句长、对话和分章统计生成建议。" : "从本机登记的抽象写作规格中提取。"}
-						仅使用下列提示，不发送小说原文。
-					</p>
+
+				{value?.source && (
+					<div className="flex items-center gap-2.5 rounded-[9px] border border-border bg-surface px-3 py-2.5 shadow-xs">
+						<span className="grid size-[30px] shrink-0 place-items-center rounded-[7px] bg-[color-mix(in_oklab,var(--copper)_16%,var(--surface))] text-[var(--copper)]">
+							<FileText size={14} aria-hidden="true" />
+						</span>
+						<span className="flex min-w-0 flex-1 flex-col">
+							<strong className="truncate text-xs font-semibold text-foreground">{selectedTitle}</strong>
+							<small className="font-mono text-[10.5px] text-muted-foreground/80">
+								{value.source.startsWith("upload:") ? "已提取语言风格与章节节奏" : "本机登记的抽象写作规格"} · 仅使用下方提示，不发送小说原文
+							</small>
+						</span>
+						<button
+							type="button"
+							aria-label="不使用参考小说"
+							title="不使用参考小说"
+							onClick={() => void change("")}
+							className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
+						>
+							×
+						</button>
+					</div>
+				)}
+
+				{value?.source && (
 					<div className="grid gap-3 md:grid-cols-2">
 						{(["language", "structure"] as const).map((k) => (
-							<label key={k} className="grid gap-1">
-								{k === "language" ? "语言风格提示" : "章节设计提示"}
-								<Textarea className="min-h-36" maxLength={8000} value={value[k]} onChange={(e) => setValue({ ...value, [k]: e.target.value })} />
+							<label key={k} className="flex flex-col gap-1.5">
+								<span className="flex items-center justify-between gap-2 text-xs font-medium text-foreground">
+									{k === "language" ? "语言风格提示" : "章节设计提示"}
+									<small className="font-mono text-[10.5px] font-normal text-muted-foreground/80">{value[k].length} / 8000</small>
+								</span>
+								<Textarea
+									className="min-h-[78px] text-[13px] leading-relaxed"
+									maxLength={8000}
+									value={value[k]}
+									onChange={(e) => setValue({ ...value, [k]: e.target.value })}
+								/>
 							</label>
 						))}
 					</div>
-				</>
-			)}
-			{dirty && (
-				<div className="flex gap-2">
-					<Button size="sm" onClick={() => void change()}>
-						{value?.source ? "应用风格提示" : "取消参考风格"}
-					</Button>
-					<Button
-						size="sm"
-						variant="ghost"
-						onClick={() => {
-							setValue(saved)
-							setFeedback("")
-						}}
-					>
-						撤销修改
-					</Button>
-				</div>
-			)}
-			{value && feedback && (
-				<p role="status" className="text-xs">
-					{feedback}
+				)}
+			</div>
+			{(busy || feedback || !value) && (
+				<p role="status" className="text-[11.5px] text-muted-foreground">
+					{busy ? "正在处理…" : feedback || "正在读取参考资料…"}
 				</p>
 			)}
 		</fieldset>

@@ -3,12 +3,13 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { BookOpenText, LoaderCircle, Send } from "lucide-react";
+import { ArrowLeft, BookOpenText, CheckCircle2, Folder, LoaderCircle, Route, ScrollText } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { StoryProvider } from "@/components/story-provider";
 import { BookDesignLinks } from "@/components/book-design-links";
+import { WorkCover } from "@/components/work-cover";
 import type { ProjectSummary } from "@/components/create-project-dialog";
 
 type ProjectValue = {
@@ -23,17 +24,20 @@ export function useProject() {
 	return value;
 }
 
-const steps = [
-	{ slug: "scope", title: "创作设想" },
-	{ slug: "proposals", title: "故事构思" },
-	{ slug: "outline", title: "章节规划" },
-];
+const stepTabs = [
+	{ num: "01", key: "scope", title: "创作设想" },
+	{ num: "02", key: "proposals", title: "故事构思" },
+	{ num: "03", key: "outline", title: "章节规划" },
+	{ num: "04", key: "chapters", title: "正文创作" },
+	{ num: "05", key: "publish", title: "投稿发布" },
+] as const;
+
 const materials = [
-	["people", "人物库"],
-	["events", "历史事件"],
-	["references", "参考资料"],
-	["persons", "人物设定"],
-];
+	{ slug: "people", name: "人物库", icon: Folder },
+	{ slug: "events", name: "历史事件", icon: Route },
+	{ slug: "references", name: "参考资料", icon: ScrollText },
+	{ slug: "persons", name: "人物设定", icon: BookOpenText },
+] as const;
 
 /** 作品域布局：URL 中的作品 ID 为唯一真源，切作品整树重建（StoryProvider key）。 */
 export function ProjectWorkspace({
@@ -73,113 +77,104 @@ export function ProjectWorkspace({
 		}
 	}, [project.id, router, status]);
 
+	function tabHref(key: (typeof stepTabs)[number]["key"]) {
+		if (key === "chapters") return `${base}/chapters`;
+		if (key === "publish") return `${base}/publish`;
+		return `${base}/setup/${key}`;
+	}
+
+	function tabActive(key: (typeof stepTabs)[number]["key"]) {
+		if (key === "proposals") return pathname === `${base}/setup/proposals` || pathname === `${base}/setup/arc`;
+		if (key === "chapters" || key === "publish") return pathname.startsWith(`${base}/${key}`);
+		return pathname === `${base}/setup/${key}`;
+	}
+
 	return (
 		<ProjectContext.Provider value={{ project: { ...project, status } }}>
 			<StoryProvider key={project.id} projectId={project.id}>
 				<div className="flex h-full min-h-0 flex-col">
-					<header className="flex shrink-0 flex-col gap-2.5 border-b border-border bg-surface px-6 py-3">
-						<div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+					<header className="shrink-0 border-b border-border bg-[color-mix(in_oklab,var(--surface)_82%,var(--background))]">
+						<div className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2 px-4 pt-3 pb-2.5 sm:px-6">
 							<div className="flex min-w-0 items-center gap-2.5">
-								<span className="grid size-8 shrink-0 place-items-center rounded-sm bg-primary font-serif text-[13px] text-primary-foreground">稿</span>
+								<WorkCover projectId={project.id} coverId={project.coverId} name={project.name} compact className="w-[26px] rounded-[2px] shadow-[0_4px_6px_-3px_rgba(20,30,28,0.45),0_0_0_1px_rgba(20,30,28,0.1)]" />
 								<div className="flex min-w-0 flex-col">
-									<h1 className="truncate font-serif text-[16px] leading-tight text-foreground">{project.name}</h1>
-									<p className="text-[11px] text-muted-foreground">
+									<h1 className="truncate font-serif text-base leading-[1.3] font-semibold text-foreground">{project.name}</h1>
+									<p className="text-[10.5px] text-muted-foreground">
 										第 {project.version} 版 · 更新于 {updatedAtLabel}
 									</p>
 								</div>
 							</div>
-							<div className="flex flex-wrap items-center gap-2">
-								<BookDesignLinks projectId={project.id} />
+							<div className="flex flex-wrap items-center gap-1">
+								<BookDesignLinks projectId={project.id} variant="ghost" className="[&_a]:text-muted-foreground [&_a:hover]:bg-primary/10 [&_a:hover]:text-primary [&_a[aria-current=page]]:bg-muted [&_a[aria-current=page]]:text-foreground" />
 								<Button
 									size="sm"
-									variant="outline"
+									variant="ghost"
 									disabled={savingStatus}
 									title={status === "completed" ? "撤回完结状态，恢复按起止年份分段选事件。" : "标记完结后，剧情提案不再按起止分段选取事件。"}
 									onClick={() => void toggleStatus()}
+									className="text-muted-foreground hover:bg-primary/10 hover:text-primary"
 								>
-									{savingStatus ? <LoaderCircle size={14} className="animate-spin" /> : null}
+									{savingStatus ? <LoaderCircle size={14} className="animate-spin" /> : <CheckCircle2 size={14} aria-hidden="true" />}
 									{status === "completed" ? "已完结 · 撤回" : "标记为完结"}
 								</Button>
-								<Link
-									href="/"
-									className="shrink-0 rounded-sm border border-border px-2.5 py-1 text-[12px] text-foreground transition-colors hover:bg-muted"
-								>
-									返回我的作品
-								</Link>
+								<span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
+								<Button asChild size="sm" variant="ghost" className="text-muted-foreground hover:bg-primary/10 hover:text-primary">
+									<Link href="/">
+										<ArrowLeft size={14} aria-hidden="true" />返回我的作品
+									</Link>
+								</Button>
 							</div>
 						</div>
-						<nav aria-label="作品步骤导航">
-							<ol className="flex min-w-0 items-center gap-1 overflow-x-auto">
-								{steps.map((step, index) => {
-									const href = `${base}/setup/${step.slug}`;
-									const active = pathname === href || (step.slug === "proposals" && pathname === base + "/setup/arc");
+						<div className="flex min-w-0 items-end gap-4 overflow-x-auto px-4 sm:px-6">
+							<nav aria-label="作品步骤导航" className="min-w-0">
+								<ol className="flex items-stretch gap-0.5">
+									{stepTabs.map((tab) => {
+										const active = tabActive(tab.key);
+										return (
+											<li key={tab.key}>
+												<Link
+													href={tabHref(tab.key)}
+													aria-current={active ? "page" : undefined}
+													className={cn(
+														"relative inline-flex h-[38px] items-center gap-1.5 rounded-t-[7px] px-3 text-[13px] whitespace-nowrap transition-colors",
+														active
+															? "font-semibold text-primary after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-t-sm after:bg-primary"
+															: "text-muted-foreground hover:bg-secondary/45 hover:text-foreground",
+													)}
+												>
+													<span className={cn("font-mono text-[10px] tracking-[0.02em]", active ? "text-primary/75" : "text-muted-foreground/70")}>
+														{tab.num}
+													</span>
+													{tab.title}
+												</Link>
+											</li>
+										);
+									})}
+								</ol>
+							</nav>
+							<div className="ml-auto flex shrink-0 items-center gap-1 pb-[7px]" aria-label="作品资料">
+								<span className="mr-1 text-[10px] tracking-[0.16em] text-muted-foreground/70">资料</span>
+								{materials.map((material) => {
+									const active = pathname.endsWith(`/${material.slug}`);
+									const Icon = material.icon;
 									return (
-										<li key={step.slug} className="flex items-center gap-1">
-											<Link
-												href={href}
-												aria-current={active ? "page" : undefined}
-												className={cn(
-													"flex items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-[12px] transition-colors",
-													active
-														? "bg-primary/10 font-medium text-primary ring-1 ring-primary/25 ring-inset"
-														: "text-muted-foreground hover:bg-muted hover:text-foreground",
-												)}
-											>
-												<span className="font-mono text-[10px]">{String(index + 1).padStart(2, "0")}</span>
-												{step.title}
-											</Link>
-											<span aria-hidden className="text-[10px] text-muted-foreground/60">
-												›
-											</span>
-										</li>
-									);
-								})}
-								<li>
-									<Link
-										href={`${base}/chapters`}
-										aria-current={pathname.startsWith(`${base}/chapters`) ? "page" : undefined}
-										className={cn(
-											"flex items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-[12px] transition-colors",
-											pathname.startsWith(`${base}/chapters`)
-												? "bg-primary/10 font-medium text-primary ring-1 ring-primary/25 ring-inset"
-												: "text-muted-foreground hover:bg-muted hover:text-foreground",
-										)}
-									>
-										<BookOpenText size={14} strokeWidth={1.8} />
-										04 正文创作
-									</Link>
-								</li>
-								<li>
-									<Link
-										href={`${base}/publish`}
-										aria-current={pathname.startsWith(`${base}/publish`) ? "page" : undefined}
-										className={cn(
-											"flex items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-[12px] transition-colors",
-											pathname.startsWith(`${base}/publish`)
-												? "bg-primary/10 font-medium text-primary ring-1 ring-primary/25 ring-inset"
-												: "text-muted-foreground hover:bg-muted hover:text-foreground",
-										)}
-									>
-										<Send size={14} strokeWidth={1.8} />
-										05 投稿发布
-									</Link>
-								</li>
-								<li className="ml-auto flex items-center gap-1 border-l pl-3">
-									{materials.map(([slug, name]) => (
 										<Link
-											key={slug}
-											href={base + "/setup/" + slug}
+											key={material.slug}
+											href={`${base}/setup/${material.slug}`}
+											aria-current={active ? "page" : undefined}
 											className={cn(
-												"whitespace-nowrap rounded px-2 py-1 text-xs hover:bg-muted",
-												pathname.endsWith("/" + slug) ? "bg-muted text-primary" : "text-muted-foreground",
+												"inline-flex h-[27px] items-center gap-1.5 rounded-[7px] px-2.5 text-xs whitespace-nowrap transition-[background,color,box-shadow]",
+												active
+													? "bg-primary/10 font-semibold text-primary ring-1 ring-primary/25 ring-inset"
+													: "text-muted-foreground hover:bg-secondary hover:text-foreground",
 											)}
 										>
-											{name}
+											<Icon size={13} strokeWidth={1.9} aria-hidden="true" />{material.name}
 										</Link>
-									))}
-								</li>
-							</ol>
-						</nav>
+									);
+								})}
+							</div>
+						</div>
 					</header>
 					<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
 				</div>
